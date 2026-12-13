@@ -504,7 +504,7 @@ def _project(**change):
 
 
 def test_a_good_project_file_loads():
-    p = feed.parse_project(_project(calendar={"title_words": ["Barry"]}, meeting={"title_words": ["Barry"]}), "feeder.toml")
+    p = feed.parse_project(_project(calendar={"title_words": ["Acme"]}, meeting={"title_words": ["Acme"]}), "feeder.toml")
     assert p.repo == "acme/widgets" and p.tables["slack"]["channels"] == ["C04ABC"]
     assert set(p.tables) == {"slack", "jira", "gmail", "calendar", "meeting"}
     assert set(feed.parse_project({"repo": "a/b"}, "f").tables) == set()  # every table is optional
@@ -522,7 +522,7 @@ def test_a_good_project_file_loads():
     (_project(slack={}), "slack.channels"),
     (_project(jira={"site": "acme.atlassian.net", "projects": [1]}), "jira.projects"),
     (_project(gmail={"domains": [" "]}), "gmail.domains"),
-    (_project(calendar={"title_words": "Barry"}), "calendar.title_words"),
+    (_project(calendar={"title_words": "Acme"}), "calendar.title_words"),
     (_project(meeting={"title_words": [None]}), "meeting.title_words"),
     (_project(jira={"site": "https://acme.atlassian.net", "projects": ["P"]}), "jira.site"),
     (_project(jira={"site": "acme.atlassian.net/browse", "projects": ["P"]}), "jira.site"),

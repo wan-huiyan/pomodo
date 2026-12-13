@@ -1,6 +1,6 @@
 # Feeder: one run per project (2026-11-05)
 
-**Goal:** Pomodo is a template; each project repo (such as `MightyHive/barryu-tracker`, `MightyHive/google-rfm`) hosts
+**Goal:** Pomodo is a template; each project repo (such as `acme/widgets-tracker`, `acme/gadgets-tracker`) hosts
 its own work and its own board. The feeder runs once per project, reads only that project's sources, and writes only to
 that project's repo, so one client's mail can never land in another client's repo.
 
@@ -13,19 +13,19 @@ be a guess that can leak across clients. One run per project, limited to that pr
    colleague on the same project gets the same rules.
 
    ```toml
-   repo = "MightyHive/barryu-tracker"      # required: owner/name; every plan for this project must name it
+   repo = "acme/widgets-tracker"           # required: owner/name; every plan for this project must name it
 
    [slack]
    channels = ["C04ABC123"]                # channel ids; only messages from these are fed
    [jira]
-   site = "emea-monks.atlassian.net"       # links to Jira must be on this host
-   projects = ["BU"]                       # ticket keys must start with one of these and "-"
+   site = "acme.atlassian.net"             # links to Jira must be on this host
+   projects = ["PROJ"]                     # ticket keys must start with one of these and "-"
    [gmail]
-   domains = ["barry.edu"]                 # for the routine: mail from these senders belongs here (not checkable by feed.py)
+   domains = ["acme.com"]                  # for the routine: mail from these senders belongs here (not checkable by feed.py)
    [calendar]
-   title_words = ["Barry"]                 # for the routine: events whose title has one of these
+   title_words = ["Acme"]                  # for the routine: events whose title has one of these
    [meeting]
-   title_words = ["Barry"]                 # for the routine: meeting notes whose title has one of these
+   title_words = ["Acme"]                  # for the routine: meeting notes whose title has one of these
    ```
 
    Every table is optional. **A source with no table is off for this project:** feed.py refuses its actions.
@@ -73,4 +73,4 @@ Existing tests keep passing, adjusted to the new `run` signature and `repos` fil
 
 ## Not in scope
 
-The board, RFM's board copy (`rfm-todo/`), and the project files themselves (the controller writes Barry's after this lands).
+The board, other projects' board copies, and the project files themselves (the controller writes each project's after this lands).
