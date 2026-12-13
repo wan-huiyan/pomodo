@@ -18,19 +18,19 @@ The rules here are borrowed from morning-fairy. The feeder writes only through `
 Each project has `board/feeder.toml` in its own repo, committed so colleagues share it. Every table is optional, and **a source with no table is off**: `feed.py` refuses its actions. An unknown key or table is an error. Inside a table that is present, every key is required and every list must be non-empty. To turn a source off, delete its table.
 
 ```toml
-repo = "acme/widgets-tracker"      # required: owner/name; every plan must name it
+repo = "acme/widgets-tracker"           # required: owner/name; every plan must name it
 
 [slack]
 channels = ["C04ABC123"]                # only messages from these channel ids
 [jira]
-site = "acme.atlassian.net"       # Jira links must be on this host
-projects = ["PROJ"]                       # ticket keys must start with one of these and "-"
+site = "acme.atlassian.net"             # Jira links must be on this host
+projects = ["PROJ"]                     # ticket keys must start with one of these and "-"
 [gmail]
-domains = ["acme.com"]                 # mail from these sender domains belongs to this project
+domains = ["acme.com"]                  # mail from these sender domains belongs to this project
 [calendar]
-title_words = ["Acme"]                 # events whose title has one of these words
+title_words = ["Acme"]                  # events whose title has one of these words
 [meeting]
-title_words = ["Acme"]                 # meeting notes whose title has one of these words
+title_words = ["Acme"]                  # meeting notes whose title has one of these words
 ```
 
 Read it before reading any source, and read **only** what it lists: the listed Slack channels, the listed Jira projects, mail from the listed domains, and events and notes whose titles have a listed word. A to-do that seems to belong to another project is left out and named in the closing lines ("Left out: looks like another project").

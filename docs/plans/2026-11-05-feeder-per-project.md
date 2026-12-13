@@ -13,19 +13,19 @@ be a guess that can leak across clients. One run per project, limited to that pr
    colleague on the same project gets the same rules.
 
    ```toml
-   repo = "acme/widgets-tracker"      # required: owner/name; every plan for this project must name it
+   repo = "acme/widgets-tracker"           # required: owner/name; every plan for this project must name it
 
    [slack]
    channels = ["C04ABC123"]                # channel ids; only messages from these are fed
    [jira]
-   site = "acme.atlassian.net"       # links to Jira must be on this host
-   projects = ["PROJ"]                       # ticket keys must start with one of these and "-"
+   site = "acme.atlassian.net"             # links to Jira must be on this host
+   projects = ["PROJ"]                     # ticket keys must start with one of these and "-"
    [gmail]
-   domains = ["acme.com"]                 # for the routine: mail from these senders belongs here (not checkable by feed.py)
+   domains = ["acme.com"]                  # for the routine: mail from these senders belongs here (not checkable by feed.py)
    [calendar]
-   title_words = ["Acme"]                 # for the routine: events whose title has one of these
+   title_words = ["Acme"]                  # for the routine: events whose title has one of these
    [meeting]
-   title_words = ["Acme"]                 # for the routine: meeting notes whose title has one of these
+   title_words = ["Acme"]                  # for the routine: meeting notes whose title has one of these
    ```
 
    Every table is optional. **A source with no table is off for this project:** feed.py refuses its actions.

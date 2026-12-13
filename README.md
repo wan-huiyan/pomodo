@@ -385,15 +385,15 @@ Some to-dos never start on GitHub: a favour asked in Slack, an email you owe a r
 **It runs once per project, and only on that project's own sources.** Pomodo is a template; each project (client) has its own repo. Each project repo carries a committed settings file, `board/feeder.toml`, next to `board/pomodo.toml`. It names the repo and lists that project's Slack channels, Jira projects and host, mail sender domains, and calendar and meeting-note title words. A source with no table in the file is off. Here is an example:
 
 ```toml
-repo = "acme/widgets-tracker"      # required
+repo = "acme/widgets-tracker"           # required
 
 [slack]
 channels = ["C04ABC123"]                # only messages from these channels
 [jira]
-site = "acme.atlassian.net"       # Jira links must be on this host
-projects = ["PROJ"]                       # ticket keys must start with PROJ-
+site = "acme.atlassian.net"             # Jira links must be on this host
+projects = ["PROJ"]                     # ticket keys must start with PROJ-
 [gmail]
-domains = ["acme.com"]                 # mail from these senders belongs to this project
+domains = ["acme.com"]                  # mail from these senders belongs to this project
 [calendar]
 title_words = ["Acme"]
 [meeting]
