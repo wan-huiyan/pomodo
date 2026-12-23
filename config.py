@@ -4,6 +4,7 @@ import os
 import re
 import tomllib
 from dataclasses import dataclass
+from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -22,9 +23,11 @@ _LABELS = {"chore": "todo", "tracker": "tracker", "verified": "human-verified", 
            "priority": "priority", "priority_title": "Top priority", "nice": "nice-to-have", "milestone": "",
            "source_prefix": "from:"}
 # Recently done shows main work unless "Everything" is picked: these labels and title starts are left out, as are the
-# chore and tracker labels.
-_DONE = {"hide_labels": ["documentation"], "hide_titles": []}
-# The read is everything by default. recent_only reads open work and what finished since last month began: far less on a big repo.
+# chore and tracker labels. Its calendar starts at last month, or at the month of `since` when that is earlier.
+_DONE = {"hide_labels": ["documentation"], "hide_titles": [], "since": None}
+# Work finished without an issue or a pull request, such as early commits: a row of its own in Recently done.
+_PAST = {"at": None, "login": None, "title": None, "url": ""}
+# The read is everything by default. recent_only reads open work and what finished since the calendar began: far less on a big repo.
 _READ = {"recent_only": False}
 # Up for grabs lists every open unassigned issue by default; with labels, only those carrying at least one of them.
 _GRABS = {"labels": []}
@@ -49,6 +52,14 @@ class Person:
     zone: str  # an IANA zone name: their own clock, for "after hours"
     id: int | None = None  # GitHub's account number: a login can pass to someone else, the number never does
     email: str | None = None  # lower-cased; how IAP names them (required when auth_mode is "iap")
+
+
+@dataclass(frozen=True)
+class Past:
+    at: datetime  # with its offset
+    login: str    # a team member, in the team's spelling
+    title: str
+    url: str      # "" for none
 
 
 @dataclass(frozen=True)
@@ -77,7 +88,9 @@ class Config:
     hide_labels: tuple = ()  # Recently done leaves these out until "Everything" is picked ...
     hide_titles: tuple = ()  # ... and titles starting with these (ignoring case)
     auth_mode: str = "github"  # or "iap": who is signed in comes from Google's Identity-Aware Proxy
-    recent_only: bool = False  # read open work plus what finished since last month began, not the whole history
+    done_since: date | None = None  # Recently done's calendar goes back to this day's month; None: to last month
+    past: tuple = ()  # of Past: finished work with no issue or pull request
+    recent_only: bool = False  # read open work plus what finished since the calendar began, not the whole history
     grab_labels: tuple = ()  # Up for grabs keeps only issues with one of these labels; empty keeps all
     shots_bucket: str = ""  # a GCS bucket holding <number>/<name>.png, read as the board's own service account
     shots_folder: str = ""  # or a local folder laid out the same way, for development
@@ -127,9 +140,53 @@ def _hour(data, key, default, where):
     return value
 
 
+def _since(value, zone):
+    """[done] since as a date, or None when it is left out. TOML's own unquoted date works too."""
+    if value is None:
+        return None
+    try:
+        day = datetime.strptime(str(value), "%Y-%m-%d").date()
+    except ValueError:
+        raise ConfigError(f"done.since = {str(value)!r} must be a day such as \"2026-04-01\"") from None
+    if not date(2000, 1, 1) <= day <= datetime.now(ZoneInfo(zone)).date():
+        raise ConfigError(f"done.since = \"{day}\" must be a day from 2000 on, and not in the future")
+    return day
+
+
+def _past(entries, team):
+    """The [[past]] tables as Past entries. TOML's own unquoted date and time works for `at` too."""
+    if not isinstance(entries, list):
+        raise ConfigError("past must be one or more [[past]] tables, with two brackets")
+    spelling = {p.login.lower(): p.login for p in team}  # GitHub logins ignore case
+    past = []
+    for n, e in enumerate(entries):
+        where = f"past[{n}]"
+        _table(e, _PAST, where)
+        at = e.get("at")
+        if at is None:
+            raise ConfigError(f"{where}.at is missing")
+        try:
+            at = datetime.fromisoformat(at) if isinstance(at, str) else at
+        except ValueError:
+            pass  # still text: refused below
+        if not isinstance(at, datetime) or at.utcoffset() is None:
+            raise ConfigError(f"{where}.at = {str(at)!r} must be a date and time with its offset from UTC, "
+                              "such as \"2026-04-14T15:30:00+01:00\"")
+        if at > datetime.now(timezone.utc):
+            raise ConfigError(f"{where}.at = \"{at.isoformat()}\" is in the future")
+        login = _text(e, "login", None, f"{where}.login")
+        if login.lower() not in spelling:
+            raise ConfigError(f"{where}.login = \"{login}\" is not on the team: use the login of a [[team]] person")
+        url = _text(e, "url", _PAST["url"], f"{where}.url", blank=True)
+        if url and not url.startswith("https://github.com/"):
+            raise ConfigError(f"{where}.url = \"{url}\" must start with https://github.com/")
+        past.append(Past(at=at, login=spelling[login.lower()], title=_text(e, "title", None, f"{where}.title"), url=url))
+    return tuple(past)
+
+
 def parse(data):
     """A Config from pomodo.toml's contents (a dict, as tomllib reads it). Raises ConfigError naming the bad key."""
-    _table(data, [*_TOP, "time", "labels", "done", "read", "grabs", "shots", "auth", "team"], "")
+    _table(data, [*_TOP, "time", "labels", "done", "read", "grabs", "shots", "auth", "team", "past"], "")
     title = _text(data, "title", _TOP["title"], "title")
     repo = _text(data, "repo", None, "repo")
     if not _REPO.match(repo) or repo.split("/")[1] in (".", ".."):
@@ -148,6 +205,7 @@ def parse(data):
     done = _table(data.get("done", {}), _DONE, "done")
     hide_labels = _texts(done, "hide_labels", _DONE["hide_labels"], "done.hide_labels")
     hide_titles = _texts(done, "hide_titles", _DONE["hide_titles"], "done.hide_titles")
+    done_since = _since(done.get("since"), zone)
 
     read = _table(data.get("read", {}), _READ, "read")
     recent_only = read.get("recent_only", _READ["recent_only"])
@@ -197,7 +255,8 @@ def parse(data):
                            zone=_zone(p.get("zone", zone), f"{where}.zone"), id=gid, email=email))
     return Config(title=title, repo=repo, zone=zone, zone_label=zone_label, work_start=start, work_end=end,
                   labels=labels, team=tuple(team), hide_labels=hide_labels, hide_titles=hide_titles,
-                  auth_mode=mode, recent_only=recent_only, grab_labels=grab_labels,
+                  auth_mode=mode, done_since=done_since, past=_past(data.get("past", []), team),
+                  recent_only=recent_only, grab_labels=grab_labels,
                   shots_bucket=bucket, shots_folder=folder)
 
 

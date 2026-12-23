@@ -27,6 +27,8 @@ SOURCE_NAMES = {"slack": "Slack", "gmail": "Gmail", "calendar": "Calendar", "mee
 # Recently done shows main work unless "Everything" is picked: not docs, chores, trackers or what the settings add.
 MINOR_LABELS = set(CONFIG.hide_labels) | {TODO_LABEL, TRACKER_LABEL}
 MINOR_TITLES = tuple(t.lower() for t in CONFIG.hide_titles)
+DONE_SINCE = CONFIG.done_since  # Recently done's calendar goes back to this day's month; None: to last month
+PAST = CONFIG.past  # finished work with no issue or pull request, written in the settings
 GRAB_LABELS = set(CONFIG.grab_labels)  # Up for grabs keeps only issues with one of these; none set keeps all
 HIDDEN_WORK = "docs and chores"  # how a day with only left-out work names it
 GROUPS = [("priority", PRIORITY_TITLE), ("nice", "Nice to have"), (None, "Not sorted yet")]
@@ -223,12 +225,26 @@ def ago(when, now):
     return f"{n} year{'' if n == 1 else 's'} ago"
 
 
+def _last_month(today):
+    """The first day of last month."""
+    return (today.replace(day=1) - timedelta(days=1)).replace(day=1)
+
+
+def _year(day, today):
+    """" 2025" for a day of another year, so two Aprils can't be mixed up. Never for last month, not even in January."""
+    return f" {day.year}" if day.year != today.year and day < _last_month(today) else ""
+
+
+def _long_day(day, today):
+    return f"{day:%A} {day.day} {day:%B}{_year(day, today)}"
+
+
 def _day_label(day, today):
     if day == today:
         return "Today"
     if day == today - timedelta(days=1):
         return "Yesterday"
-    return f"{day:%A} {day.day} {day:%b}"
+    return f"{day:%A} {day.day} {day:%b}{_year(day, today)}"
 
 
 _COMMIT_PREFIX = re.compile(r"^\s*(?:(?:feat|fix|docs|ci|chore|refactor|tests?|perf|build|style)(?:\([^)]*\))?!?:|feature/)\s*",
@@ -271,11 +287,27 @@ def _closing_pr(issue, merged_prs):
     return min(found, key=lambda p: abs((_when(p["closed_at"]) - closed).total_seconds()), default=None)
 
 
+def _past_items(now, items):
+    """The settings' [[past]] entries as finished items without a number, in the shape _item gives everything else. One
+    from before the calendar starts is left out."""
+    photos = {p["login"]: p["avatar"] for i in items for p in [i["author"], *i["assignees"]] if p["avatar"]}
+    out = []
+    for p in PAST:
+        if p.at >= calendar_start(now):
+            at = p.at.astimezone(timezone.utc).isoformat()  # times are compared as text, in UTC
+            out.append(_item({"number": None, "title": p.title, "url": p.url, "state": "DONE", "createdAt": at, "updatedAt": at,
+                              "closedAt": at, "author": {"login": p.login, "avatarUrl": photos.get(p.login)},
+                              "assignees": {"nodes": []}, "labels": {"nodes": []},
+                              "comments": {"totalCount": 0, "nodes": []}}, "past", now))
+    return out
+
+
 def recently_done(items, cutoff, now):
     """What got finished since cutoff, newest first, one row per piece of work, grouped by the board's day.
 
     A merged pull request carries the issues it closed, so a fix is one row, not two. Anything else closed is a row
-    of its own. "who" is the person who did the work: a pull request's author, or whoever closed the issue.
+    of its own, and so is work added by hand. "who" is the person who did the work: a pull request's author, whoever
+    closed the issue, or the person the settings name.
     """
     closed = [i for i in items if i["state"] != "open" and i["closed_at"] and i["closed_at"] >= cutoff]
     merged_prs = [i for i in items if i["kind"] == "pr" and i["state"] == "merged" and i["closed_at"]]
@@ -288,6 +320,9 @@ def recently_done(items, cutoff, now):
     rows = []
     for i in closed:
         if rides(i):
+            continue
+        if i["kind"] == "past":
+            rows.append({"verb": "finished this, added by hand", "done": True, "who": i["author"], "fixed": [], "item": i})
             continue
         if i["kind"] == "pr":
             fixed = sorted((j for j in closed if rides(j) and fixed_by[j["number"]]["number"] == i["number"]),
@@ -308,7 +343,7 @@ def recently_done(items, cutoff, now):
                      "fixed": [], "item": i})
     for r in rows:
         r["title"] = _plain_title(r["item"])
-    rows.sort(key=lambda r: (r["item"]["closed_at"], r["item"]["number"]), reverse=True)
+    rows.sort(key=lambda r: (r["item"]["closed_at"], r["item"]["number"] or 0), reverse=True)
 
     today = now.astimezone(BOARD_TZ).date()
     days = []
@@ -383,7 +418,7 @@ def _day_says(d, rows, who, now, hidden=0, hidden_all=0):
         elif weekend:
             out["empty"], out["mood"] = f"{d:%A}: nothing finished, as it should be.", "sleepy"
         else:
-            out["empty"] = f"Nothing finished on {d:%A} {d.day} {d:%B}."
+            out["empty"] = f"Nothing finished on {_long_day(d, today.date())}."
         out["stat"] = ""
         return out
     out["stat"] = f"{n} finished" if n else "Nothing finished"
@@ -416,7 +451,7 @@ def _day_says(d, rows, who, now, hidden=0, hidden_all=0):
 
 def _says_label(d, today, says):
     """The calendar cell's aria-label and tooltip: the day, how much got finished, by whom, how much after hours."""
-    long = f"{d:%A} {d.day} {d:%B}"
+    long = _long_day(d, today)
     out = {}
     for who, s in says.items():
         text = f"{long}{', today' if d == today else ''}: " + (f"{s['n']} finished" if s["n"] else
@@ -437,20 +472,27 @@ def _says_label(d, today, says):
 def done_calendar(done_days, now, first_day, hidden_days=()):
     """Recently done as a month calendar plus one timeline per day, from the days recently_done returned (newest first).
 
-    The window is this month and last month on the board's clock; a month with no clickable day is left out. A day is "before"
-    until first_day (the oldest day anything was closed), "future" after today, else "open". Counts are done rows:
-    the calendar, the day panels and the month headline all count the same thing. hidden_days holds the finished rows
-    the view leaves out, by day, so a day with only those says so instead of "nothing finished".
+    The window is this month and last month on the board's clock, and any older month since calendar_start in which
+    done_days has finished work; a month with no clickable day is left out. A day is "before" until first_day (the
+    oldest day anything was closed), "future" after today, else "open". Counts are done rows: the calendar, the day
+    panels and the month headline all count the same thing. hidden_days holds the finished rows the view leaves out, by
+    day, so a day with only those says so instead of "nothing finished".
     """
     now_here = now.astimezone(BOARD_TZ)
     today = now_here.date()
     this_month = today.replace(day=1)
-    last_month = (this_month - timedelta(days=1)).replace(day=1)
+    window = calendar_start(now)
+    finished = {d["date"][:7] for d in done_days if any(r["done"] for r in d["rows"])}
+    firsts, first = [], window.date()
+    while first <= this_month:
+        if first >= _last_month(today) or first.isoformat()[:7] in finished:
+            firsts.append(first)
+        first = (first + timedelta(days=31)).replace(day=1)
     by_date = {d["date"]: d for d in done_days}
     hidden_by = {d["date"]: [_clock(r)["login"] for r in d["rows"] if r["done"]] for d in hidden_days}
     who_all = [""] + list(PEOPLE)  # "" is everyone
     months, panels = [], []
-    for first in (last_month, this_month):
+    for first in firsts:
         cells = []
         for k in range(1, monthrange(first.year, first.month)[1] + 1):
             d = first.replace(day=k)
@@ -472,7 +514,7 @@ def done_calendar(done_days, now, first_day, hidden_days=()):
             divider = None
             if d.weekday() < 5 and (any(r["clock"]["zone"] == "night" for r in rows) or (evening and says[""].get("foot"))):
                 divider = next((j for j, r in enumerate(rows) if r["clock"]["zone"] != "night"), len(rows))
-            panels.append({"date": d.isoformat(), "title": _day_label(d, today), "long": f"{d:%A} {d.day} {d:%B}",
+            panels.append({"date": d.isoformat(), "title": _day_label(d, today), "long": _long_day(d, today),
                            "rows": rows, "says": says, "divider": divider, "selected": d == today,
                            "weekend": d.weekday() >= 5, "is_today": d == today})
         if not any(c["state"] == "open" for c in cells):
@@ -483,23 +525,23 @@ def done_calendar(done_days, now, first_day, hidden_days=()):
         breakdown = [{"name": PEOPLE[login], "n": n} for login, n in by.items()]
         if total > sum(by.values()):
             breakdown.append({"name": "someone else", "n": total - sum(by.values())})
-        months.append({"key": f"{first:%Y-%m}", "label": f"{first:%B %Y}", "name": f"{first:%B}",
+        months.append({"key": f"{first:%Y-%m}", "label": f"{first:%B %Y}", "name": f"{first:%B}{_year(first, today)}",
                        "current": first == this_month, "total": total, "by": by, "breakdown": breakdown,
                        "lead": first.weekday(), "cells": cells})
     latest = max((p for p in panels if p["date"] < today.isoformat() and p["says"][""]["n"]),
                  key=lambda p: p["date"], default=None)
-    window = datetime.combine(last_month, time(0), BOARD_TZ)
     return {"today": today.isoformat(), "selected": today.isoformat(), "from": window.isoformat(),
             "latest_active": latest and {"date": latest["date"], "title": latest["title"], "long": latest["long"]},
             "months": months, "days": panels}
 
 
 def calendar_start(now):
-    """The first moment of last month on the board's clock: where Recently done's calendar begins. A read that keeps only
-    recent work (CONFIG.recent_only) must reach back at least this far."""
-    today = now.astimezone(BOARD_TZ).date()
-    last_month = (today.replace(day=1) - timedelta(days=1)).replace(day=1)
-    return datetime.combine(last_month, time(0), BOARD_TZ)
+    """The first moment on the board's clock of last month, or of DONE_SINCE's month when that is earlier: where Recently
+    done's calendar begins. A read that keeps only recent work (CONFIG.recent_only) must reach back at least this far."""
+    first = _last_month(now.astimezone(BOARD_TZ).date())
+    if DONE_SINCE:
+        first = min(first, DONE_SINCE.replace(day=1))
+    return datetime.combine(first, time(0), BOARD_TZ)
 
 
 def _label_stat(issues, label, raw):
@@ -556,11 +598,12 @@ def build_board(raw, now, order="updated", done="main"):
         listed = [n for n in t["tracks"] if n in states]  # one that GitHub didn't return can't be counted
         trackers.append({"number": t["number"], "title": t["title"], "url": t["url"], "total": len(listed),
                          "closed": sum(1 for n in listed if states[n] != "open")})  # however it was closed
-    _, finished = recently_done(items, cutoff, now)  # the hero stat keeps its 14 days
+    finishable = items + _past_items(now, items)  # work added by hand has no number: only Recently done sees it
+    _, finished = recently_done(finishable, cutoff, now)  # the hero stat keeps its 14 days
     today = now.astimezone(BOARD_TZ).date()
     # recently_done compares closed_at as text, so the window start must be UTC isoformat like the stored values.
     window = calendar_start(now).astimezone(timezone.utc).isoformat()
-    done_days, _ = recently_done(items, window, now)
+    done_days, _ = recently_done(finishable, window, now)
     scope = "all" if done == "all" else "main"
     shown_days, hidden_days = done_days, []
     if scope == "main":
@@ -568,9 +611,9 @@ def build_board(raw, now, order="updated", done="main"):
         shown_days = [{**d, "rows": rows} for d, rows in split if rows]
         hidden_days = [{**d, "rows": [r for r in d["rows"] if not is_main_work(r["item"])]} for d, _ in split]
     first_day = min([today] + [datetime.fromisoformat(i["closed_at"]).astimezone(BOARD_TZ).date()
-                               for i in items if i["state"] != "open" and i["closed_at"]])
-    if recent:  # nothing older was read, so no day since the calendar began is "before" the history
-        first_day = min(first_day, calendar_start(now).date())
+                               for i in finishable if i["state"] != "open" and i["closed_at"]])
+    if recent:  # nothing older was read, so no day of last month or this month is "before" the history
+        first_day = min(first_day, _last_month(today))
     done_recent = sorted((i for i in items if i["state"] != "open" and i["closed_at"] and i["closed_at"] >= cutoff),
                          key=lambda i: i["closed_at"], reverse=True)
     return {
