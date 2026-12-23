@@ -116,6 +116,7 @@ An unknown key or a bad value stops the app at start-up with a message naming th
 | `[[past]] title` | **Required.** What the row says. |
 | `[[past]] url` | Optional. Where the title links to, starting with `https://github.com/`. |
 | `[read] recent_only` | `false` (the default) reads every issue and pull request ever filed. `true` reads only the open ones plus those closed or merged since the first day of last month on the board's clock, or of the month in `[done] since` (what Recently done's calendar shows). Use it on a repo with thousands of items, where the full read is too slow. A tracker still counts every issue it lists (the few the read lacks are fetched by number), and the milestone and priority counts still use all closed issues. An issue closed inside the window by a pull request merged before it shows as "closed this" on its own row, without naming the pull request. |
+| `[read] copy_bucket` | Optional. A private Google Cloud Storage bucket (just its name) where the board keeps its last good read of GitHub, to show when it starts while GitHub can't be read; see "When GitHub can't be read". Default `""`: no copy is kept. |
 | `[grabs] labels` | Limits Up for grabs to open unassigned issues carrying at least one of these labels, such as `["todo"]`. Default `[]`: all open unassigned issues. Person cards and the top card are not limited. |
 | `[shots] bucket` | Optional. A private Google Cloud Storage bucket (just its name) holding annotated screenshots of robot-vouched work; see "Screenshots of robot-vouched work". Default `""`: no screenshots. |
 | `[shots] folder` | Optional, for development: a local folder laid out like the bucket, instead of it. Relative to where the app runs. Set at most one of the two. |
@@ -313,7 +314,27 @@ IAP's own access list and the `[[team]]` emails are separate checks: IAP decides
 
 ### Slow first visit after a start
 
-Once the board has a read of GitHub, a page never waits for GitHub: a read older than `CACHE_SECONDS` is shown at once and refreshed in the background. Only the **first visit after the app starts** waits for the read, which can take several seconds for a big repo. On Cloud Run the app starts that read while it boots, which shortens the wait. On other hosts it begins with the first visit.
+Once the board has a read of GitHub, a page never waits for GitHub: a read older than `CACHE_SECONDS` is shown at once and refreshed in the background. Only the **first visit after the app starts** waits for the read, which can take several seconds for a big repo. With `[read] copy_bucket` set it also waits for the copy to be saved, for 15 seconds at most if the bucket doesn't answer. On Cloud Run the app starts that read while it boots, which shortens the wait. On other hosts it begins with the first visit.
+
+### When GitHub can't be read
+
+GitHub allows each account a fixed number of requests an hour, shared by **everything that uses the account the board's token belongs to**: the `gh` command, scripts, other boards. When something else uses them up, GitHub refuses the board too, until the hour is over.
+
+- **A board that is already running** keeps showing its last read, with a note that it may be out of date.
+- **A board that has just started** has no last read, so it shows "The board could not load". On Cloud Run this happens easily, because the app stops when nobody visits.
+
+To show the last read there too, give the board a private bucket of its own:
+
+```bash
+gcloud storage buckets create gs://<bucket> --project <project> --location <region> \
+  --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=0
+gcloud storage buckets add-iam-policy-binding gs://<bucket> \
+  --member="serviceAccount:<runtime service account>" --role=roles/storage.objectUser
+```
+
+Then set `[read] copy_bucket = "<bucket>"` in `pomodo.toml` and redeploy. After the first visit, `gcloud storage ls -r gs://<bucket>` lists one file; if it doesn't, the log says why ("Could not save the copy"). The board works without the copy, so a problem with the bucket never stops it. On your own computer, leave `copy_bucket` out: without a Google sign-in there, each read spends a few seconds looking for one.
+
+**The file holds the text of every issue, pull request and comment the board reads.** Google also lets people with a Viewer, Editor or Owner role on the project open a new bucket: check with `gcloud storage buckets get-iam-policy gs://<bucket>`, and remove the lines you don't want.
 
 ### "Board updated"
 

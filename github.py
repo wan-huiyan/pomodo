@@ -1,11 +1,13 @@
 """Read every issue and pull request of one GitHub repo, with all their comments.
 
-One GraphQL query per page of 50, so the whole repo costs a few rate-limit points.
+One GraphQL query per page. A page of 50 issues costs 2 rate-limit points and a page of 25 pull requests 14, out of
+5,000 an hour for everything that uses the token owner's account.
 """
 import json
 import logging
 import threading
 import time
+from datetime import datetime, timezone
 from urllib.parse import quote
 
 import requests
@@ -85,6 +87,16 @@ class GitHubError(RuntimeError):
         self.status = status
 
 
+def _used_up(reset):
+    """What to say when GitHub answers that the hour's requests are gone. `reset` is its header: seconds since 1970."""
+    try:
+        until = f"at {datetime.fromtimestamp(int(reset), timezone.utc):%H:%M} UTC"
+    except (TypeError, ValueError, OverflowError, OSError):
+        until = "within the hour"
+    return ("GitHub's hourly limit is used up. It is shared by everything that uses the token owner's GitHub account, "
+            f"and it resets {until}.")
+
+
 def _post(session, token, query, variables):
     try:
         r = session.post(API, json={"query": query, "variables": variables},
@@ -100,6 +112,8 @@ def _post(session, token, query, variables):
     if not isinstance(data, dict):
         raise GitHubError("GitHub sent a reply in an unexpected shape")
     if data.get("errors"):
+        if any(str(e.get("type", "")).startswith("RATE_LIMIT") for e in data["errors"]):  # RATE_LIMIT, or RATE_LIMITED in GitHub's docs
+            raise GitHubError(_used_up(r.headers.get("x-ratelimit-reset")))
         raise GitHubError("GitHub: " + "; ".join(str(e.get("message", "")) for e in data["errors"])[:300])
     if not isinstance(data.get("data"), dict):
         raise GitHubError("GitHub sent a reply with no data")
@@ -283,12 +297,13 @@ class Cache:
     Past `ttl` seconds the old read is still returned at once, and one refresh runs in the background.
     Only the very first read blocks; requests that arrive while it runs share its result. If a refresh
     fails, the old read is served with the error and the next try waits RETRY_AFTER_ERROR seconds.
+    With `saved` (saved.SavedCopy), every good read is also kept there, and a first read that fails falls back to it.
     """
 
     RETRY_AFTER_ERROR = 60
 
-    def __init__(self, loader, ttl, clock=time.time, spawn=None):
-        self._loader, self._ttl, self._clock = loader, ttl, clock
+    def __init__(self, loader, ttl, clock=time.time, spawn=None, saved=None):
+        self._loader, self._ttl, self._clock, self._saved = loader, ttl, clock, saved
         self._spawn = spawn or (lambda fn: threading.Thread(target=fn, name="github-refresh", daemon=True).start())
         self._lock = threading.Lock()   # guards the fields below
         self._read = threading.Condition(self._lock)  # told when a refresh ends
@@ -300,7 +315,17 @@ class Cache:
     def _refresh(self):
         """Run the loader once and record the result. Never raises."""
         with self._lock:
+            self._refreshing = True  # a first read too: its data shows before its copy is saved
             seen = self._seq  # GitHub already had every change up to this one when this read began
+        try:
+            self._load(seen)
+        finally:
+            with self._lock:
+                self._refreshing = False
+                self._attempts += 1
+                self._read.notify_all()
+
+    def _load(self, seen):
         started, data, error = self._clock(), None, "Unexpected error reading GitHub"
         try:
             data, error = self._loader(), None
@@ -312,20 +337,24 @@ class Cache:
         except Exception as e:  # an odd reply or a bug must not turn every page into a 500
             log.exception("Unexpected error reading GitHub")
             error = f"Unexpected error reading GitHub ({type(e).__name__})"
-        finally:
-            with self._lock:
-                if error is None:
-                    # A change made while this read was under way may be missing from it: apply it again.
-                    self._edits = [(n, fn) for n, fn in self._edits if n > seen]
-                    for _, fn in self._edits:
-                        self._apply(fn, data)
-                    self._data, self._fetched_at = data, started
-                self._error = error
-                # Counted from when this read began, so a copy is read again as soon as it is `ttl` old.
-                self._next_try = started + self._ttl if error is None else self._clock() + min(self.RETRY_AFTER_ERROR, self._ttl)
-                self._refreshing = False
-                self._attempts += 1
-                self._read.notify_all()
+        packed = None
+        copy = self._saved.load() if self._saved and error is not None and self._data is None else None
+        with self._lock:
+            if error is None:
+                # A change made while this read was under way may be missing from it: apply it again.
+                self._edits = [(n, fn) for n, fn in self._edits if n > seen]
+                for _, fn in self._edits:
+                    self._apply(fn, data)
+                self._data, self._fetched_at = data, started
+                if self._saved:
+                    packed = self._saved.pack(data, started)  # under the lock, so no edit changes it halfway
+            elif copy:
+                self._data, self._fetched_at = copy
+            self._error = error
+            # Counted from when this read began, so a copy is read again as soon as it is `ttl` old.
+            self._next_try = started + self._ttl if error is None else self._clock() + min(self.RETRY_AFTER_ERROR, self._ttl)
+        if packed:  # still part of this refresh: a host such as Cloud Run may take the CPU away once nobody waits for it
+            self._saved.save(packed)
 
     def edit(self, fn):
         """Apply fn to the cached read, so a change the board just made shows before the next refresh.
