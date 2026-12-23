@@ -112,7 +112,7 @@ An unknown key or a bad value stops the app at start-up with a message naming th
 | `[done] since` | Optional. A day such as `"2026-04-01"`: the calendar in Recently done goes back to that month. An older month shows only if something was finished in it, so the arrows skip empty ones. Default: the calendar starts at last month. A day in the future is refused. |
 | `[[past]]` | Optional, one table per piece of work finished without an issue or a pull request, such as early commits straight to the main branch. Each is a finished row on its day, marked "added by hand", and counts like any other. One from before the calendar starts is not shown, so set `[done] since` too. See the example below. |
 | `[[past]] at` | **Required.** When it was finished: a date and time with its offset from UTC, such as `"2026-04-14T15:30:00+01:00"`. Not in the future. |
-| `[[past]] login` | **Required.** Who did it: the login of someone in `[[team]]`. |
+| `[[past]] login` | **Required.** Who did it: the login of someone in `[[team]]`. When you take someone out of the team, remove their entries too, or the board won't start. |
 | `[[past]] title` | **Required.** What the row says. |
 | `[[past]] url` | Optional. Where the title links to, starting with `https://github.com/`. |
 | `[read] recent_only` | `false` (the default) reads every issue and pull request ever filed. `true` reads only the open ones plus those closed or merged since the first day of last month on the board's clock, or of the month in `[done] since` (what Recently done's calendar shows). Use it on a repo with thousands of items, where the full read is too slow. A tracker still counts every issue it lists (the few the read lacks are fetched by number), and the milestone and priority counts still use all closed issues. An issue closed inside the window by a pull request merged before it shows as "closed this" on its own row, without naming the pull request. |
@@ -193,7 +193,7 @@ An OAuth app has one callback URL. If you also want to run against your real rep
 
 Only the logins in `[[team]]`. Anyone else who signs in with GitHub sees a "not on this team" page and can read nothing. The check runs on every request.
 
-- **Add or remove a person**: edit `pomodo.toml` and redeploy (the list is read when the app starts). After a redeploy, someone you removed still has a valid cookie until it runs out, but every page and `/api/*` call now answers "not on this team".
+- **Add or remove a person**: edit `pomodo.toml` and redeploy (the list is read when the app starts). When you remove someone, remove their `[[past]]` entries too. After a redeploy, someone you removed still has a valid cookie until it runs out, but every page and `/api/*` call now answers "not on this team".
 - **Sessions** last 30 days from signing in, then the person signs in again. Signing out clears the cookie in that browser only; a copy of the cookie stays valid until its 30 days are up. Changing `SECRET_KEY` signs everyone out at once.
 
 ## Run locally against your real repo
