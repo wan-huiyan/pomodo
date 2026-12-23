@@ -48,7 +48,7 @@
   {% if board.error %}
   <div class="stale wrap" role="alert">
     {{ pomo('worried', 'stale-pomo') }}
-    <p><strong>This may be out of date.</strong> GitHub could not be reached just now, so this is the version from {{ 'a moment ago' if board.fetched_seconds_ago < 60 else board.fetched_seconds_ago|since }}. Reload in a minute. <span class="stale-why">{{ board.error }}</span></p>
+    <p><strong>This may be out of date.</strong> GitHub could not be reached just now, so this is the version from {{ 'a moment ago' if board.fetched_seconds_ago < 60 else board.fetched_seconds_ago|since }}. Reload later for a newer one. <span class="stale-why">{{ board.error }}</span></p>
   </div>
   {% endif %}
 

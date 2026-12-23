@@ -11,6 +11,7 @@ from flask import Flask, abort, g, jsonify, redirect, render_template, request, 
 from board import BOARD_TZ, NOT_DONE, PEOPLE, VERIFIED_LABEL, build_board, calendar_start
 from github import Cache, GitHubError, add_comment, fetch_repo, load_fixture, set_assignee, set_label
 from config import CONFIG
+from saved import SavedCopy
 import auth
 import demo
 import shots
@@ -74,7 +75,14 @@ def _load():
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("pomodo")
-cache = Cache(_load, CACHE_SECONDS)
+
+
+def _saved_copy():
+    """Where the last read is kept, if anywhere. Never for a local copy: made-up data must not be shown as real."""
+    return SavedCopy(CONFIG.copy_bucket, REPO) if CONFIG.copy_bucket and not local_copy() else None
+
+
+cache = Cache(_load, CACHE_SECONDS, saved=_saved_copy())
 app = Flask(__name__)
 app.jinja_env.globals["settings"] = CONFIG  # the labels' names and titles, for the templates and their macros
 auth.configure(app)  # the session cookie and the sign-in routes; stops here if SECRET_KEY is missing
