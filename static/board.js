@@ -380,7 +380,7 @@
       var any = !who || all(".tl-row", box).some(function (r) {
         return r.getAttribute("data-who") === who && r.closest(".tl").getAttribute("data-date").slice(0, 7) === month;
       });
-      empty.textContent = "Nothing by " + (names[who] || "this person") + " in " + wrap.querySelector(".cal-month").textContent.split(" ")[0] + ".";
+      empty.textContent = "Nothing by " + (names[who] || "this person") + " in " + wrap.getAttribute("data-name") + ".";
       empty.hidden = any;
     }
 
@@ -415,15 +415,11 @@
         var mine = days.filter(function (x) { return monthOf(x) === monthOf(b); }), t = null;
         if (e.key === "Home") t = mine[0];
         else if (e.key === "End") t = mine[mine.length - 1];
-        else if (step) {  // move by calendar days, skipping days that cannot be picked; at the edge, stay
+        else if (Math.abs(step) === 1) t = days[days.indexOf(b) + step];  // the next day on show, over any months left out
+        else if (step) {  // a week up or down; if that day cannot be picked, stay
           var d = new Date(b.getAttribute("data-date") + "T12:00:00Z");
-          for (var n = 0; n < 40 && !t; n++) {
-            d.setUTCDate(d.getUTCDate() + step);
-            var iso = d.toISOString().slice(0, 10);
-            if (byDate[iso]) t = byDate[iso];
-            else if (iso < days[0].getAttribute("data-date") || iso > days[days.length - 1].getAttribute("data-date")) break;
-            else if (Math.abs(step) === 7) break;
-          }
+          d.setUTCDate(d.getUTCDate() + step);
+          t = byDate[d.toISOString().slice(0, 10)];
         }
         if (!t) return;
         e.preventDefault();
