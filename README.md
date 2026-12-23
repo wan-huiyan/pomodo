@@ -314,7 +314,7 @@ IAP's own access list and the `[[team]]` emails are separate checks: IAP decides
 
 ### Slow first visit after a start
 
-Once the board has a read of GitHub, a page never waits for GitHub: a read older than `CACHE_SECONDS` is shown at once and refreshed in the background. Only the **first visit after the app starts** waits for the read, which can take several seconds for a big repo. On Cloud Run the app starts that read while it boots, which shortens the wait. On other hosts it begins with the first visit.
+Once the board has a read of GitHub, a page never waits for GitHub: a read older than `CACHE_SECONDS` is shown at once and refreshed in the background. Only the **first visit after the app starts** waits for the read, which can take several seconds for a big repo. With `[read] copy_bucket` set it also waits for the copy to be saved, for 15 seconds at most if the bucket doesn't answer. On Cloud Run the app starts that read while it boots, which shortens the wait. On other hosts it begins with the first visit.
 
 ### When GitHub can't be read
 
@@ -332,7 +332,7 @@ gcloud storage buckets add-iam-policy-binding gs://<bucket> \
   --member="serviceAccount:<runtime service account>" --role=roles/storage.objectUser
 ```
 
-Then set `[read] copy_bucket = "<bucket>"` in `pomodo.toml` and redeploy. After the first visit, `gcloud storage ls -r gs://<bucket>` lists one file; if it doesn't, the log says why ("Could not save the copy"). The board works without the copy, so a problem with the bucket never stops it.
+Then set `[read] copy_bucket = "<bucket>"` in `pomodo.toml` and redeploy. After the first visit, `gcloud storage ls -r gs://<bucket>` lists one file; if it doesn't, the log says why ("Could not save the copy"). The board works without the copy, so a problem with the bucket never stops it. On your own computer, leave `copy_bucket` out: without a Google sign-in there, each read spends a few seconds looking for one.
 
 **The file holds the text of every issue, pull request and comment the board reads.** Google also lets people with a Viewer, Editor or Owner role on the project open a new bucket: check with `gcloud storage buckets get-iam-policy gs://<bucket>`, and remove the lines you don't want.
 

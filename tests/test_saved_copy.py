@@ -30,10 +30,14 @@ USED_UP = {"type": "RATE_LIMIT", "code": "graphql_rate_limit", "message": "API r
 
 
 class Storage:
-    """Google's storage, as far as the board uses it: one bucket in memory. `fail` makes every request raise."""
+    """Google's storage, as far as the board uses it: one bucket, "my-board", in memory. It knows only the two
+    addresses in Google's reference. `fail` makes every request raise; `stuck` holds each one until it is set."""
+
+    SAVE = "https://storage.googleapis.com/upload/storage/v1/b/my-board/o?uploadType=media&name="
+    LOAD = "https://storage.googleapis.com/storage/v1/b/my-board/o/"
 
     def __init__(self):
-        self.files, self.calls, self.fail, self.status = {}, [], None, 200
+        self.files, self.calls, self.fail, self.status, self.stuck = {}, [], None, 200, None
 
     def _reply(self, status, content=b""):
         r = requests.Response()
@@ -44,20 +48,27 @@ class Storage:
         connect, answer = timeout  # a request with no time limit fails here
         assert 0 < connect <= 10 and 0 < answer <= 20
         self.calls.append((kind, url))
+        if self.stuck:
+            self.stuck.wait(20)
         if self.fail:
             raise self.fail
 
     def post(self, url, data, headers, timeout):
         self._request("save", url, timeout)
         if self.status == 200:
-            self.files[url.split("&name=")[1]] = data
+            self.files[self._name(url, self.SAVE)] = data
         return self._reply(self.status)
 
     def get(self, url, params, timeout):
         self._request("load", url, timeout)
         assert params == {"alt": "media"}
-        name = url.split("/o/")[1]
+        name = self._name(url, self.LOAD)
         return self._reply(200, self.files[name]) if name in self.files else self._reply(404)
+
+    @staticmethod
+    def _name(url, address):
+        assert url.startswith(address) and "/" not in url[len(address):], url
+        return url[len(address):]
 
     def kinds(self):
         return [k for k, _ in self.calls]
@@ -206,6 +217,56 @@ def test_a_refused_save_is_logged_without_the_boards_text(storage, caplog):
         _cache(_raw).get()
     assert "Could not save the copy" in caplog.text and "403" in caplog.text
     assert "Written before the restart" not in caplog.text
+
+
+def test_the_boards_text_is_never_logged(storage, caplog):
+    with caplog.at_level(logging.DEBUG):
+        _cache(_raw).get()
+        _cache(_down, [9000.0]).get()
+    assert storage.kinds() == ["save", "load"] and "Written before the restart" not in caplog.text
+
+
+def test_it_asks_google_for_permission_to_write(monkeypatch):
+    asked = []
+
+    def default(scopes):
+        asked.extend(scopes)
+        return "me", "project"
+
+    monkeypatch.setattr("google.auth.default", default)
+    monkeypatch.setattr("google.auth.transport.requests.AuthorizedSession", lambda who: ("session of", who))
+    assert saved._gcs() == ("session of", "me")
+    assert asked == ["https://www.googleapis.com/auth/devstorage.read_write"]
+
+
+@pytest.mark.parametrize("github_works", [True, False])
+def test_storage_that_never_finishes_holds_nobody_for_long(storage, monkeypatch, github_works):
+    monkeypatch.setattr(saved, "TOTAL", 0.2)
+    storage.stuck, t = threading.Event(), [1000.0]
+    began = time.monotonic()
+    c = _cache(_raw if github_works else _down, t)
+    if github_works:
+        assert c.get() == (_raw(), 1000.0, None)
+        t[0] = 1400.0
+        c.get()
+        assert c.get()[1] == 1400.0 and c.wait(0)  # it went on reading GitHub
+    else:
+        with pytest.raises(GitHubError, match="HTTP 502"):
+            c.get()
+    assert time.monotonic() - began < 5
+    storage.stuck.set()
+
+
+def test_a_bug_in_the_copy_does_not_leave_the_board_waiting(storage):
+    c = _cache(_raw)
+
+    def bug(*_):
+        raise RuntimeError("a bug")
+
+    c._saved.pack = bug
+    with pytest.raises(RuntimeError):
+        c.get()
+    assert c.wait(0)
 
 
 def test_no_credentials_does_not_stop_the_board(monkeypatch):
