@@ -27,7 +27,7 @@ DEMO=1 DEV_USER=ada-demo .venv/bin/flask --app main run -p 8765
 
 Open http://localhost:8765. You are signed in as `ada-demo`, one of the three made-up people in `pomodo.example.toml`, and the board shows made-up work for them. Nothing is read from or written to GitHub: "It's mine!" and "Checked in the app" change only the copy in memory. The demo data is built when the app starts, so "this month" always has something in it.
 
-If you already have a `pomodo.toml` (next section), the demo uses that team instead, and `DEV_USER` must be one of its logins.
+If you already have a `pomodo.toml` ([Set up for your team](#set-up-for-your-team)), the demo uses that team instead, and `DEV_USER` must be one of its logins.
 
 ## Why not GitHub's Projects board?
 
