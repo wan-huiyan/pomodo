@@ -109,7 +109,13 @@ An unknown key or a bad value stops the app at start-up with a message naming th
 | `[labels] source_prefix` | Labels starting with this say where Pomodo's feeder found a to-do, shown as a "From Slack" style badge instead of a chip. Default `from:`. |
 | `[done] hide_labels` | Recently done shows main work by default; "Everything" adds work with these labels, as well as chores and trackers. Default `["documentation"]`. |
 | `[done] hide_titles` | Also left out of main work: titles starting with any of these, ignoring case, such as `["Docs:"]`. Default none. |
-| `[read] recent_only` | `false` (the default) reads every issue and pull request ever filed. `true` reads only the open ones plus those closed or merged since the first day of last month on the board's clock (what Recently done's calendar shows). Use it on a repo with thousands of items, where the full read is too slow. A tracker still counts every issue it lists (the few the read lacks are fetched by number), and the milestone and priority counts still use all closed issues. An issue closed inside the window by a pull request merged before it shows as "closed this" on its own row, without naming the pull request. |
+| `[done] since` | Optional. A day such as `"2026-04-01"`: the calendar in Recently done goes back to that month. An older month shows only if something was finished in it, so the arrows skip empty ones. Default: the calendar starts at last month. A day in the future is refused. |
+| `[[past]]` | Optional, one table per piece of work finished without an issue or a pull request, such as early commits straight to the main branch. Each is a finished row on its day, marked "added by hand", and counts like any other. One from before the calendar starts is not shown, so set `[done] since` too. See the example below. |
+| `[[past]] at` | **Required.** When it was finished: a date and time with its offset from UTC, such as `"2026-04-14T15:30:00+01:00"`. Not in the future. |
+| `[[past]] login` | **Required.** Who did it: the login of someone in `[[team]]`. |
+| `[[past]] title` | **Required.** What the row says. |
+| `[[past]] url` | Optional. Where the title links to, starting with `https://github.com/`. |
+| `[read] recent_only` | `false` (the default) reads every issue and pull request ever filed. `true` reads only the open ones plus those closed or merged since the first day of last month on the board's clock, or of the month in `[done] since` (what Recently done's calendar shows). Use it on a repo with thousands of items, where the full read is too slow. A tracker still counts every issue it lists (the few the read lacks are fetched by number), and the milestone and priority counts still use all closed issues. An issue closed inside the window by a pull request merged before it shows as "closed this" on its own row, without naming the pull request. |
 | `[grabs] labels` | Limits Up for grabs to open unassigned issues carrying at least one of these labels, such as `["todo"]`. Default `[]`: all open unassigned issues. Person cards and the top card are not limited. |
 | `[shots] bucket` | Optional. A private Google Cloud Storage bucket (just its name) holding annotated screenshots of robot-vouched work; see "Screenshots of robot-vouched work". Default `""`: no screenshots. |
 | `[shots] folder` | Optional, for development: a local folder laid out like the bucket, instead of it. Relative to where the app runs. Set at most one of the two. |
@@ -122,6 +128,19 @@ An unknown key or a bad value stops the app at start-up with a message naming th
 | `[[team]] email` | Their Google account email. **Required for everyone when `[auth] mode = "iap"`**, otherwise optional. Compared ignoring upper and lower case; each may appear once. |
 
 The app reads `pomodo.toml` next to the code. Set `POMODO_CONFIG` to use a file somewhere else.
+
+A team that started in April and opened its board later could show its early work like this:
+
+```toml
+[done]
+since = "2026-04-01"
+
+[[past]]
+at = "2026-04-14T15:30:00+01:00"
+login = "ada-demo"
+title = "Set up the first version of the sign-up form"
+url = "https://github.com/your-org/your-repo/commit/0a1b2c3"   # optional
+```
 
 ### 2. Make a GitHub token
 
@@ -366,7 +385,7 @@ Then set `[shots] bucket = "<bucket>"` in `pomodo.toml` and redeploy. The app re
 
 A merged pull request is one row, with the issues it closed under it: the ones it lists as closing, and the ones it names (#N) that were closed by the person who merged it within two minutes of the merge. The board never reads which commit closed an issue.
 
-It is a month calendar and a day timeline. The calendar shows this month and last month (in the board's time zone), each day coloured by how many things were finished that day; the arrows switch month. A month where nothing could have been finished yet is left out, so a new board shows one month. Days before the oldest closed item are greyed out and days still to come are dashed; neither can be picked. Today is open when the page loads. The timeline lists the picked day's rows newest first, and a headline above says how many things the month finished and who finished them. The counts on the calendar, the day and the headline all count finished rows, not issues closed without being done. The stat at the top of the page (the last 14 days) is separate. Rows newer than your last visit are marked New (your browser remembers the time of the last read you saw). The person chips filter the calendar, the timeline and the New line together.
+It is a month calendar and a day timeline. The calendar shows this month and last month (in the board's time zone), and older months too if you set `[done] since`; each day is coloured by how many things were finished that day, and the arrows switch month. A month where nothing could have been finished yet is left out, so a new board shows one month. Days before the oldest closed item are greyed out and days still to come are dashed; neither can be picked. Today is open when the page loads. The timeline lists the picked day's rows newest first, and a headline above says how many things the month finished and who finished them. The counts on the calendar, the day and the headline all count finished rows, not issues closed without being done. The stat at the top of the page (the last 14 days) is separate. Rows newer than your last visit are marked New (your browser remembers the time of the last read you saw). The person chips filter the calendar, the timeline and the New line together.
 
 It shows **main work** by default. "Everything" (`?done=all`) adds docs, chores and trackers: work with the chore or tracker label, a label in `[done] hide_labels`, or a title starting with one of `[done] hide_titles`. A merged pull request decides for the issues under it, and a day with only left-out work says so instead of "nothing finished". The 14-day count at the top counts everything. The switch never reloads the page (a reload paints the top first and then jumps back): it fetches the other version of Recently done and swaps it in, keeping the person, the day and the New marks, and writes the address so a reload keeps the choice. The links still work without JavaScript.
 

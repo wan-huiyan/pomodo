@@ -205,7 +205,7 @@
       <div class="cal-layout">
         <div class="cal-card">
           {%- for m in cal.months %}
-          <div class="cal-month-wrap" data-month="{{ m.key }}"{% if m.key != shown %} hidden{% endif %}>
+          <div class="cal-month-wrap" data-month="{{ m.key }}" data-name="{{ m.name }}"{% if m.key != shown %} hidden{% endif %}>
             <div class="cal-head">
               <h3 class="cal-month">{{ m.label }}</h3>
               <div class="cal-nav">
