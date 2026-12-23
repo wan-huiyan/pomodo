@@ -84,9 +84,9 @@
   </section>
 
   <section id="priority" class="chapter chapter--first wrap" aria-label="{{ s.priority.title }} work and numbers">
-    <p class="fetched"><span class="dot{{ ' dot--warn' if board.error }}" aria-hidden="true"></span><span>Read from GitHub <time datetime="{{ board.fetched_at }}">{{ board.fetched_seconds_ago|since }}</time>{{ ', may be out of date' if board.error }}.
+    <p class="fetched"><span class="dot{{ ' dot--warn' if board.error }}" aria-hidden="true"></span><span>Checked with GitHub <time datetime="{{ board.fetched_at }}">{{ board.fetched_seconds_ago|since }}</time>{{ ', may be out of date' if board.error }}.
       {%- if board.refreshing %} A newer read is on its way: a "Board updated" button appears when it lands.
-      {%- elif not board.error %} Read again every {{ board.refresh_minutes }}&nbsp;minute{{ '' if board.refresh_minutes == 1 else 's' }} while the board is open; a "Board updated" button appears when something changed.{% endif %}</span></p>
+      {%- elif not board.error %} Checked again every {{ board.refresh_minutes }}&nbsp;minute{{ '' if board.refresh_minutes == 1 else 's' }} while the board is open; a "Board updated" button appears when something changed.{% endif %}</span></p>
     <div class="bento">
 
       {%- set r = s.priority -%}
@@ -432,7 +432,7 @@
         <li><a href="{{ url_for('board_json') }}">Raw data (JSON)</a></li>
         <li>{{ sky_toggle() }}</li>
       </ul>
-      <p class="muted">{{ board.repo }}. Read from GitHub {{ board.fetched_seconds_ago|since }}{{ ', may be out of date' if board.error }}.</p>
+      <p class="muted">{{ board.repo }}. Checked with GitHub {{ board.fetched_seconds_ago|since }}{{ ', may be out of date' if board.error }}.</p>
       {%- if board.viewer %}
       {%- if settings.auth_mode == 'iap' %}
       <div class="signout">

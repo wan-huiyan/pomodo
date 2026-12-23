@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
 
 from board import BOARD_TZ, NOT_DONE, PEOPLE, VERIFIED_LABEL, build_board, calendar_start
-from github import Cache, GitHubError, add_comment, fetch_repo, load_fixture, set_assignee, set_label
+from github import AskFirst, Cache, GitHubError, add_comment, fetch_changes, fetch_repo, load_fixture, set_assignee, set_label
 from config import CONFIG
 from saved import SavedCopy
 import auth
@@ -53,6 +53,25 @@ def _demo():
     return local_copy() and not os.environ.get("DEV_FIXTURE")
 
 
+def _token():
+    token = os.environ.get("GITHUB_TOKEN")
+    if not token:
+        raise GitHubError("GITHUB_TOKEN is not set")
+    return token
+
+
+def _since():
+    """The first day a recent_only read covers, as GitHub writes times. None when everything is read."""
+    if CONFIG.recent_only:
+        return calendar_start(datetime.now(timezone.utc)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return None
+
+
+def _ask():
+    """What decides whether _load is worth running again: GitHub's changes, the screenshots and, once a month, the date."""
+    return fetch_changes(_token(), REPO), (shots.list_shots(), _since())
+
+
 def _load():
     fixture = os.environ.get("DEV_FIXTURE")
     if fixture:
@@ -60,11 +79,8 @@ def _load():
     elif local_copy():  # DEMO=1: made-up data only, never the real repo
         return _demo_read()  # it lists its own screenshot
     else:
-        token = os.environ.get("GITHUB_TOKEN")
-        if not token:
-            raise GitHubError("GITHUB_TOKEN is not set")
-        if CONFIG.recent_only:  # open work and what the calendar shows, not the whole history
-            since = calendar_start(datetime.now(timezone.utc)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        token, since = _token(), _since()
+        if since:  # open work and what the calendar shows, not the whole history
             raw = fetch_repo(token, REPO, since=since, tracker=CONFIG.labels.tracker,
                              counted=[CONFIG.labels.milestone, CONFIG.labels.priority])
         else:
@@ -82,7 +98,7 @@ def _saved_copy():
     return SavedCopy(CONFIG.copy_bucket, REPO) if CONFIG.copy_bucket and not local_copy() else None
 
 
-cache = Cache(_load, CACHE_SECONDS, saved=_saved_copy())
+cache = Cache(_load if local_copy() else AskFirst(_ask, _load), CACHE_SECONDS, saved=_saved_copy())
 app = Flask(__name__)
 app.jinja_env.globals["settings"] = CONFIG  # the labels' names and titles, for the templates and their macros
 auth.configure(app)  # the session cookie and the sign-in routes; stops here if SECRET_KEY is missing

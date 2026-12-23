@@ -218,12 +218,12 @@ def test_the_footer_says_when_github_is_read_again(monkeypatch):
     c = main.app.test_client()
     sign_in(c, "ada-demo")
     fresh = c.get("/").get_data(as_text=True)
-    assert "Read again every 2&nbsp;minutes while the board is open" in fresh and "Refreshes every" not in fresh
+    assert "Checked again every 2&nbsp;minutes while the board is open" in fresh and "Refreshes every" not in fresh
     t[0] = 480
     old = c.get("/").get_data(as_text=True)
     assert len(spawned) == 1  # this visit started the read, and still shows the copy from 8 minutes ago
     assert "8 minutes ago" in old and 'A newer read is on its way: a "Board updated" button appears' in old
-    assert "Read again every" not in old
+    assert "Checked again every" not in old
 
 
 def _freeze(monkeypatch, iso):
