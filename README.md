@@ -9,11 +9,35 @@
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="Python 3.12"/>
   <img src="https://img.shields.io/badge/Flask-3.1-000000" alt="Flask 3.1"/>
   <img src="https://img.shields.io/badge/sign--in-GitHub-24292f" alt="Sign in with GitHub"/>
-  <img src="https://img.shields.io/badge/tests-281_passing-4f8546" alt="281 tests passing"/>
+  <img src="https://img.shields.io/badge/tests-544_passing-4f8546" alt="544 tests passing"/>
   <img src="https://img.shields.io/badge/style-pixel_tomato-d96a5b" alt="style: pixel tomato"/>
 </p>
 
 > **Point Pomodo at your team's GitHub repo and everyone sees, on one page, what comes first, who has what, and what got done this month: no new tool to keep up to date, because the tasks stay in GitHub issues.**
+
+## Quick start: try it with demo data
+
+You need Python 3.12 and [uv](https://docs.astral.sh/uv/). No GitHub account, token or settings are needed.
+
+```bash
+git clone https://github.com/wan-huiyan/pomodo && cd pomodo
+uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements.txt
+DEMO=1 DEV_USER=ada-demo .venv/bin/flask --app main run -p 8765
+```
+
+Open http://localhost:8765. You are signed in as `ada-demo`, one of the three made-up people in `pomodo.example.toml`, and the board shows made-up work for them. Nothing is read from or written to GitHub: "It's mine!" and "Checked in the app" change only the copy in memory. The demo data is built when the app starts, so "this month" always has something in it.
+
+If you already have a `pomodo.toml` (next section), the demo uses that team instead, and `DEV_USER` must be one of its logins.
+
+## Why not GitHub's Projects board?
+
+GitHub Projects shows your work as a [table, a board or a roadmap](https://docs.github.com/en/issues/planning-and-tracking-with-projects/customizing-views-in-your-project/changing-the-layout-of-a-view). Pick Pomodo if you are a team of 2 to 5 with one repo and you want:
+
+- **a month calendar of what got finished**, coloured by how much, with a timeline for each day;
+- **a nudge when work was finished after hours or at the weekend**, on each person's own clock;
+- **an "It's mine!" button** that assigns an open issue to you in one click.
+
+If you plan across several repos or need your own fields, stay with Projects.
 
 <p align="center">
   <img src="docs/screens/board.png" width="880" alt="The top of the board in dark mode: a greeting, the headline and Pomo"/>
@@ -53,7 +77,7 @@
   <sub><b>Robot vouched</b> means an agent saw it work in a browser; <b>A human peeked</b> means a person saw it work in the running app. Both are hand-drawn.</sub>
 </p>
 
-<sub>All screenshots use the made-up demo team (`DEMO=1`), so you can see exactly this in one minute; see Quick start below.</sub>
+<sub>All screenshots use the made-up demo team (`DEMO=1`), so you can see exactly this in one minute; see [Quick start](#quick-start-try-it-with-demo-data) above.</sub>
 
 ## What it is
 
@@ -65,19 +89,6 @@ What you see, top to bottom:
 - **Recently done**: a month calendar and a day-by-day timeline of what was finished.
 - **Who has what**: one card per person.
 - **Open pull requests**, **Up for grabs** (open issues nobody has taken) and **Chores** (small admin jobs).
-
-## Quick start: try it with demo data
-
-You need Python 3.12 and [uv](https://docs.astral.sh/uv/). No GitHub account, token or settings are needed.
-
-```bash
-uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements.txt
-DEMO=1 DEV_USER=ada-demo .venv/bin/flask --app main run -p 8765
-```
-
-Open http://localhost:8765. You are signed in as `ada-demo`, one of the three made-up people in `pomodo.example.toml`, and the board shows made-up work for them. Nothing is read from or written to GitHub: "It's mine!" and "Checked in the app" change only the copy in memory. The demo data is built when the app starts, so "this month" always has something in it.
-
-If you already have a `pomodo.toml` (next section), the demo uses that team instead, and `DEV_USER` must be one of its logins.
 
 ## Set up for your team
 
@@ -480,3 +491,7 @@ uv pip install --python .venv/bin/python pytest
 ```
 
 The tests use a made-up team from `tests/pomodo.test.toml` and ignore the sign-in and demo settings in your shell, so your own `pomodo.toml` and environment cannot change the results.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
