@@ -1,11 +1,10 @@
 """Read every issue and pull request of one GitHub repo, with all their comments.
 
-One GraphQL query per page of 50, so the whole repo costs a few rate-limit points.
+One GraphQL query per page. A page of 50 issues costs 2 rate-limit points and a page of 25 pull requests 14, out of
+5,000 an hour for everything that uses the token owner's account.
 """
-import hashlib
 import json
 import logging
-import os
 import threading
 import time
 from datetime import datetime, timezone
@@ -292,56 +291,13 @@ def load_fixture(path):
         return json.load(f)
 
 
-class SavedCopy:
-    """The last good read, kept in a file, for a board that starts while GitHub can't be read.
-
-    A copy of another repo is ignored, and so is one read with other queries: it may lack fields the board now needs.
-    Nothing here raises. The file is only a fallback, so a disk that fails must not take the board down with it.
-    """
-
-    def __init__(self, path, repo):
-        self._path = path
-        self._kind = {"repo": repo, "queries": hashlib.sha256((_ISSUES_QUERY + _PULLS_QUERY).encode()).hexdigest()[:16]}
-
-    def pack(self, data, read_at):
-        """The file's text, or None when the read can't be written as JSON."""
-        try:
-            return json.dumps({**self._kind, "read_at": read_at, "data": data})
-        except (TypeError, ValueError):
-            log.exception("Could not pack the GitHub read for the saved copy")
-            return None
-
-    def save(self, text):
-        try:
-            with open(self._path + ".new", "w") as f:
-                f.write(text)
-            os.replace(self._path + ".new", self._path)  # so a stop halfway never leaves half a copy
-        except OSError as e:
-            log.warning("Could not save the copy of the GitHub read: %s", e)
-
-    def load(self):
-        """(data, read_at), or None when there is no copy this board can use."""
-        try:
-            with open(self._path) as f:
-                copy = json.load(f)
-            if {k: copy[k] for k in self._kind} != self._kind:
-                log.warning("Ignored the saved copy: it is of another repo or an older version of the board")
-                return None
-            return copy["data"], float(copy["read_at"])
-        except FileNotFoundError:
-            return None
-        except (OSError, ValueError, TypeError, KeyError) as e:
-            log.warning("Could not use the saved copy of the GitHub read: %s", type(e).__name__)
-            return None
-
-
 class Cache:
     """Keep the last good read, and never make a page wait for a refresh once there is one.
 
     Past `ttl` seconds the old read is still returned at once, and one refresh runs in the background.
     Only the very first read blocks; requests that arrive while it runs share its result. If a refresh
     fails, the old read is served with the error and the next try waits RETRY_AFTER_ERROR seconds.
-    With `saved` (a SavedCopy), every good read is also kept there, and a first read that fails falls back to it.
+    With `saved` (saved.SavedCopy), every good read is also kept there, and a first read that fails falls back to it.
     """
 
     RETRY_AFTER_ERROR = 60
@@ -359,7 +315,17 @@ class Cache:
     def _refresh(self):
         """Run the loader once and record the result. Never raises."""
         with self._lock:
+            self._refreshing = True  # a first read too: its data shows before its copy is saved
             seen = self._seq  # GitHub already had every change up to this one when this read began
+        try:
+            self._load(seen)
+        finally:
+            with self._lock:
+                self._refreshing = False
+                self._attempts += 1
+                self._read.notify_all()
+
+    def _load(self, seen):
         started, data, error = self._clock(), None, "Unexpected error reading GitHub"
         try:
             data, error = self._loader(), None
@@ -371,30 +337,24 @@ class Cache:
         except Exception as e:  # an odd reply or a bug must not turn every page into a 500
             log.exception("Unexpected error reading GitHub")
             error = f"Unexpected error reading GitHub ({type(e).__name__})"
-        finally:
-            # Only a first read can find no data here, and there is one of those at a time.
-            copy = self._saved.load() if error is not None and self._data is None and self._saved else None
-            text = None
-            with self._lock:
-                if error is None:
-                    # A change made while this read was under way may be missing from it: apply it again.
-                    self._edits = [(n, fn) for n, fn in self._edits if n > seen]
-                    for _, fn in self._edits:
-                        self._apply(fn, data)
-                    self._data, self._fetched_at = data, started
-                    if self._saved:
-                        text = self._saved.pack(data, started)  # under the lock, so no edit changes it halfway
-                elif copy:
-                    self._data, self._fetched_at = copy
-                self._error = error
-                # Counted from when this read began, so a copy is read again as soon as it is `ttl` old.
-                self._next_try = started + self._ttl if error is None else self._clock() + min(self.RETRY_AFTER_ERROR, self._ttl)
-            if text:  # before the refresh counts as done: Cloud Run may take the CPU away once nobody waits for it
-                self._saved.save(text)
-            with self._lock:
-                self._refreshing = False
-                self._attempts += 1
-                self._read.notify_all()
+        packed = None
+        copy = self._saved.load() if self._saved and error is not None and self._data is None else None
+        with self._lock:
+            if error is None:
+                # A change made while this read was under way may be missing from it: apply it again.
+                self._edits = [(n, fn) for n, fn in self._edits if n > seen]
+                for _, fn in self._edits:
+                    self._apply(fn, data)
+                self._data, self._fetched_at = data, started
+                if self._saved:
+                    packed = self._saved.pack(data, started)  # under the lock, so no edit changes it halfway
+            elif copy:
+                self._data, self._fetched_at = copy
+            self._error = error
+            # Counted from when this read began, so a copy is read again as soon as it is `ttl` old.
+            self._next_try = started + self._ttl if error is None else self._clock() + min(self.RETRY_AFTER_ERROR, self._ttl)
+        if packed:  # still part of this refresh: a host such as Cloud Run may take the CPU away once nobody waits for it
+            self._saved.save(packed)
 
     def edit(self, fn):
         """Apply fn to the cached read, so a change the board just made shows before the next refresh.

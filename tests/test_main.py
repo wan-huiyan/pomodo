@@ -53,7 +53,7 @@ def test_stale_banner_says_what_happened_and_what_to_do(client):
     t[0] = 400
     html = c.get("/").get_data(as_text=True)
     assert "GitHub could not be reached just now, so this is the version from" in html
-    assert "Reload in a minute." in html and '<span class="stale-why">GitHub returned HTTP 502</span>' in html
+    assert "Reload later for a newer one." in html and '<span class="stale-why">GitHub returned HTTP 502</span>' in html
 
 
 def test_unexpected_error_before_any_read_is_a_503_page_not_a_500(client):

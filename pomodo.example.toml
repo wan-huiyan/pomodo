@@ -31,6 +31,7 @@ hide_titles = []               # title starts, ignoring case, such as ["Docs:", 
 
 # [read]
 # recent_only = true           # on a big repo: read open work plus what finished since the calendar began, not all history
+# copy_bucket = "my-board-last-read"  # a private Google Cloud Storage bucket: shown when the board starts while GitHub can't be read
 
 # [grabs]
 # labels = ["todo"]            # limit Up for grabs to open unassigned issues with one of these labels; [] keeps all

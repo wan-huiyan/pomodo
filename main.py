@@ -9,8 +9,9 @@ from datetime import datetime, timezone
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
 
 from board import BOARD_TZ, NOT_DONE, PEOPLE, VERIFIED_LABEL, build_board, calendar_start
-from github import Cache, GitHubError, SavedCopy, add_comment, fetch_repo, load_fixture, set_assignee, set_label
+from github import Cache, GitHubError, add_comment, fetch_repo, load_fixture, set_assignee, set_label
 from config import CONFIG
+from saved import SavedCopy
 import auth
 import demo
 import shots
@@ -77,9 +78,8 @@ log = logging.getLogger("pomodo")
 
 
 def _saved_copy():
-    """Where to keep the last read, from CACHE_FILE. Never on a local copy: made-up data must not be shown as real."""
-    path = os.environ.get("CACHE_FILE")
-    return SavedCopy(path, REPO) if path and not local_copy() else None
+    """Where the last read is kept, if anywhere. Never for a local copy: made-up data must not be shown as real."""
+    return SavedCopy(CONFIG.copy_bucket, REPO) if CONFIG.copy_bucket and not local_copy() else None
 
 
 cache = Cache(_load, CACHE_SECONDS, saved=_saved_copy())

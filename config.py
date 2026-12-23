@@ -28,7 +28,8 @@ _DONE = {"hide_labels": ["documentation"], "hide_titles": [], "since": None}
 # Work finished without an issue or a pull request, such as early commits: a row of its own in Recently done.
 _PAST = {"at": None, "login": None, "title": None, "url": ""}
 # The read is everything by default. recent_only reads open work and what finished since the calendar began: far less on a big repo.
-_READ = {"recent_only": False}
+# copy_bucket is a private GCS bucket for the last good read, shown when the board starts while GitHub can't be read.
+_READ = {"recent_only": False, "copy_bucket": ""}
 # Up for grabs lists every open unassigned issue by default; with labels, only those carrying at least one of them.
 _GRABS = {"labels": []}
 # Where an agent's annotated screenshots of robot-vouched work live: a private GCS bucket, or a local folder for
@@ -91,6 +92,7 @@ class Config:
     done_since: date | None = None  # Recently done's calendar goes back to this day's month; None: to last month
     past: tuple = ()  # of Past: finished work with no issue or pull request
     recent_only: bool = False  # read open work plus what finished since the calendar began, not the whole history
+    copy_bucket: str = ""  # a GCS bucket that keeps the last good read; "" keeps none
     grab_labels: tuple = ()  # Up for grabs keeps only issues with one of these labels; empty keeps all
     shots_bucket: str = ""  # a GCS bucket holding <number>/<name>.png, read as the board's own service account
     shots_folder: str = ""  # or a local folder laid out the same way, for development
@@ -211,13 +213,15 @@ def parse(data):
     recent_only = read.get("recent_only", _READ["recent_only"])
     if not isinstance(recent_only, bool):
         raise ConfigError("read.recent_only must be true or false")
+    copy_bucket = _text(read, "copy_bucket", _READ["copy_bucket"], "read.copy_bucket", blank=True)
     grab_labels = _texts(_table(data.get("grabs", {}), _GRABS, "grabs"), "labels", _GRABS["labels"], "grabs.labels")
 
     shots = _table(data.get("shots", {}), _SHOTS, "shots")
     bucket = _text(shots, "bucket", _SHOTS["bucket"], "shots.bucket", blank=True)
     folder = _text(shots, "folder", _SHOTS["folder"], "shots.folder", blank=True)
-    if bucket and not _BUCKET.match(bucket):
-        raise ConfigError(f"shots.bucket = \"{bucket}\" is not a bucket name: just the name, as in \"my-board-shots\", not gs://")
+    for where, name in (("shots.bucket", bucket), ("read.copy_bucket", copy_bucket)):
+        if name and not _BUCKET.match(name):
+            raise ConfigError(f"{where} = \"{name}\" is not a bucket name: just the name, as in \"my-board-shots\", not gs://")
     if bucket and folder:
         raise ConfigError("shots.bucket and shots.folder are both set: pick one")
 
@@ -256,7 +260,7 @@ def parse(data):
     return Config(title=title, repo=repo, zone=zone, zone_label=zone_label, work_start=start, work_end=end,
                   labels=labels, team=tuple(team), hide_labels=hide_labels, hide_titles=hide_titles,
                   auth_mode=mode, done_since=done_since, past=_past(data.get("past", []), team),
-                  recent_only=recent_only, grab_labels=grab_labels,
+                  recent_only=recent_only, copy_bucket=copy_bucket, grab_labels=grab_labels,
                   shots_bucket=bucket, shots_folder=folder)
 
 

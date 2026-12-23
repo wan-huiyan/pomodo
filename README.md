@@ -116,6 +116,7 @@ An unknown key or a bad value stops the app at start-up with a message naming th
 | `[[past]] title` | **Required.** What the row says. |
 | `[[past]] url` | Optional. Where the title links to, starting with `https://github.com/`. |
 | `[read] recent_only` | `false` (the default) reads every issue and pull request ever filed. `true` reads only the open ones plus those closed or merged since the first day of last month on the board's clock, or of the month in `[done] since` (what Recently done's calendar shows). Use it on a repo with thousands of items, where the full read is too slow. A tracker still counts every issue it lists (the few the read lacks are fetched by number), and the milestone and priority counts still use all closed issues. An issue closed inside the window by a pull request merged before it shows as "closed this" on its own row, without naming the pull request. |
+| `[read] copy_bucket` | Optional. A private Google Cloud Storage bucket (just its name) where the board keeps its last good read of GitHub, to show when it starts while GitHub can't be read; see "When GitHub can't be read". Default `""`: no copy is kept. |
 | `[grabs] labels` | Limits Up for grabs to open unassigned issues carrying at least one of these labels, such as `["todo"]`. Default `[]`: all open unassigned issues. Person cards and the top card are not limited. |
 | `[shots] bucket` | Optional. A private Google Cloud Storage bucket (just its name) holding annotated screenshots of robot-vouched work; see "Screenshots of robot-vouched work". Default `""`: no screenshots. |
 | `[shots] folder` | Optional, for development: a local folder laid out like the bucket, instead of it. Relative to where the app runs. Set at most one of the two. |
@@ -182,7 +183,6 @@ An OAuth app has one callback URL. If you also want to run against your real rep
 | `IAP_AUDIENCE` | Yes when deployed with `[auth] mode = "iap"` | The audience code of the IAP-protected service. The board refuses to start without it. See "Behind Google IAP instead of GitHub sign-in". |
 | `POMODO_CONFIG` | No | Path to the settings file. Default: `pomodo.toml` next to the code. |
 | `CACHE_SECONDS` | No | How long a read of GitHub is reused before a refresh starts. Default `120` (2 minutes). |
-| `CACHE_FILE` | No | A file where the board keeps its last good read of GitHub. If the board starts while GitHub can't be read, it shows that copy, marked as possibly out of date. See "When GitHub can't be read". |
 | `PORT` | No | The port gunicorn listens on in the container. The Dockerfile sets `8080`. The local `flask run` uses `-p` instead. |
 | `DEMO` | No | `1` shows made-up data and never calls GitHub. For trying it out. |
 | `DEV_FIXTURE` | No | Path to a saved GitHub read to show instead of calling GitHub. |
@@ -321,22 +321,20 @@ Once the board has a read of GitHub, a page never waits for GitHub: a read older
 GitHub allows each account a fixed number of requests an hour, shared by **everything that uses the account the board's token belongs to**: the `gh` command, scripts, other boards. When something else uses them up, GitHub refuses the board too, until the hour is over.
 
 - **A board that is already running** keeps showing its last read, with a note that it may be out of date.
-- **A board that has just started** has no last read, so it shows "The board could not load". On Cloud Run this happens easily, because the app stops when nobody visits. Set `CACHE_FILE` to keep the last read in a file, and the board shows that instead.
+- **A board that has just started** has no last read, so it shows "The board could not load". On Cloud Run this happens easily, because the app stops when nobody visits.
 
-The file must outlive the app. On Cloud Run, mount a private Cloud Storage bucket:
+To show the last read there too, give the board a private bucket of its own:
 
 ```bash
 gcloud storage buckets create gs://<bucket> --project <project> --location <region> \
-  --uniform-bucket-level-access --public-access-prevention
+  --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=0
 gcloud storage buckets add-iam-policy-binding gs://<bucket> \
-  --member="serviceAccount:<the board's service account>" --role=roles/storage.objectUser
-gcloud run services update pomodo --project <project> --region <region> \
-  --add-volume name=last-read,type=cloud-storage,bucket=<bucket> \
-  --add-volume-mount volume=last-read,mount-path=/last-read \
-  --update-env-vars CACHE_FILE=/last-read/board.json
+  --member="serviceAccount:<runtime service account>" --role=roles/storage.objectUser
 ```
 
-**The file holds the text of every issue, pull request and comment the board reads.** For a private repo, let nobody but the board into that bucket.
+Then set `[read] copy_bucket = "<bucket>"` in `pomodo.toml` and redeploy. After the first visit, `gcloud storage ls -r gs://<bucket>` lists one file; if it doesn't, the log says why ("Could not save the copy"). The board works without the copy, so a problem with the bucket never stops it.
+
+**The file holds the text of every issue, pull request and comment the board reads.** Google also lets people with a Viewer, Editor or Owner role on the project open a new bucket: check with `gcloud storage buckets get-iam-policy gs://<bucket>`, and remove the lines you don't want.
 
 ### "Board updated"
 
