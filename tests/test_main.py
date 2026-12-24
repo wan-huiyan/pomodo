@@ -222,7 +222,7 @@ def test_the_footer_says_when_github_is_read_again(monkeypatch):
     t[0] = 480
     old = c.get("/").get_data(as_text=True)
     assert len(spawned) == 1  # this visit started the read, and still shows the copy from 8 minutes ago
-    assert "8 minutes ago" in old and 'A newer read is on its way: a "Board updated" button appears' in old
+    assert "8 minutes ago" in old and 'Checking again now: a "Board updated" button appears if something changed' in old
     assert "Checked again every" not in old
 
 

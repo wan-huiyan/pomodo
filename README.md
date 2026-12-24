@@ -331,9 +331,9 @@ Once the board has a read of GitHub, a page never waits for GitHub: a read older
 
 GitHub counts what a request could return, in points: 5,000 an hour for everything on the account the board's token belongs to. A full read costs 14 points for every 25 pull requests and 2 for every 50 issues, so a repo with 60 of each costs 46.
 
-The board therefore asks one question first, for 1 point: when were the 100 most recently updated issues and pull requests last updated, and how many are there? It reads everything only when that answer has changed. While someone has the board open and nothing changes, that repo costs about 120 points an hour, not 1,380.
+The board therefore asks one question first, for 1 point: when were the 100 most recently updated issues and pull requests last updated, and how many are there? It reads everything when that answer has changed, and also when a screenshot was added, a new month began, or the last full read failed or was older than the answer. While someone has the board open and nothing changes, that repo costs about 120 points an hour, not 1,380.
 
-**A few changes don't show in that answer**, because GitHub leaves the item's update time alone: an edited review comment, for one, or a renamed label. The board reads everything at least every 30 minutes, so those take that long to show.
+**A few changes don't show in that answer**, because GitHub leaves the item's update time alone: an edited review comment, for one, or a renamed label. While someone has the board open it reads everything about every 30 minutes, so those can take that long to show, and an edited comment also needs a reload of the page.
 
 ### When GitHub can't be read
 

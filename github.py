@@ -85,8 +85,8 @@ _NEWEST_100 = f"first: 100, {_NEWEST_UPDATE_FIRST}"
 CHANGES_QUERY = """
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
-    issues(%s) { totalCount nodes { number updatedAt state } }
-    pullRequests(%s) { totalCount nodes { number updatedAt state isDraft reviewDecision } }
+    issues(%s) { totalCount nodes { number updatedAt state closedAt } }
+    pullRequests(%s) { totalCount nodes { number updatedAt state closedAt isDraft reviewDecision } }
   }
 }
 """ % (_NEWEST_100, _NEWEST_100)
@@ -205,6 +205,8 @@ def fetch_changes(token, repo, session=None):
     found = _post(session or requests.Session(), token, CHANGES_QUERY, {"owner": owner, "name": name}).get("repository")
     if found is None:
         raise GitHubError(f"The token cannot see {owner}/{name}")
+    for kind in ("issues", "pullRequests"):  # by number: GitHub promises no order for items updated in the same second
+        found[kind]["nodes"].sort(key=lambda n: n["number"])
     return found
 
 
@@ -231,17 +233,26 @@ class AskFirst:
         data = self._load()
         if self._holds(data, answer[0]):
             self._answer = answer
+        else:
+            log.warning("The read is older than GitHub's list of changes: everything is read again at the next check")
         self._read_at = now
         return data
 
     @staticmethod
     def _holds(data, changes):
         """False when the read is older than the answer: it may then lack the very change the answer reported, so the
-        next check must read again. A closed item may be missing (`[read] recent_only`), an open one may not."""
+        next check must read again. Only an item closed before the read's first day (`recent_only`) may be missing."""
+        since = data.get("since") or ""
         for kind in ("issues", "pullRequests"):
-            have = {i["number"]: i["updatedAt"] for i in data[kind]}
+            have = {i["number"]: i for i in data[kind]}
             for n in changes[kind]["nodes"]:
-                if have.get(n["number"], "" if n["state"] == "OPEN" else n["updatedAt"]) < n["updatedAt"]:
+                item = have.get(n["number"])
+                if item is None:
+                    if n["state"] == "OPEN" or (n["closedAt"] or "") >= since:
+                        return False
+                elif item["updatedAt"] < n["updatedAt"]:
+                    return False
+                elif item["updatedAt"] == n["updatedAt"] and any(item[f] != n[f] for f in n):
                     return False
         return True
 

@@ -17,8 +17,8 @@ from test_board import _node
 from test_saved_copy import storage  # noqa: F401 (a fixture)
 
 ROOT = Path(__file__).resolve().parent.parent
-FIELDS = {"issues": ("number", "updatedAt", "state"),
-          "pullRequests": ("number", "updatedAt", "state", "isDraft", "reviewDecision")}
+FIELDS = {kind: tuple(re.search(kind + r"\(.*?nodes \{ (.*?) \}", CHANGES_QUERY)[1].split())  # what the real question asks for
+          for kind in ("issues", "pullRequests")}
 
 
 class Github:
@@ -159,16 +159,20 @@ def test_a_change_made_during_the_full_read_is_read_at_the_next_check(gh):
 
 @pytest.mark.parametrize("change", [
     lambda gh: gh.touch(1, "2026-10-28T10:00:00Z", title="New"),
+    lambda gh: gh.touch(3, "2026-10-28T10:00:00Z", title="New"),
     lambda gh: gh.items["issues"].append(_node(4)),
-], ids=["changed", "new"])
-def test_a_full_read_older_than_the_answer_is_done_again(gh, change):
+    lambda gh: gh.items["pullRequests"].append(_node(4, kind="pr", state="MERGED", closed="2026-10-28T10:00:00Z")),
+    lambda gh: gh.touch(1, "2026-10-27T10:00:00Z", state="CLOSED"),
+    lambda gh: gh.touch(3, "2026-10-27T10:00:00Z", reviewDecision="APPROVED"),
+], ids=["issue", "pull request", "new", "opened and merged", "closed in the same second", "approved in the same second"])
+def test_a_full_read_older_than_the_answer_is_done_again(gh, change, caplog):
     t = [0.0]
     c = _board(gh, t)
     c.get()
     gh.old = copy.deepcopy(gh.items)
     change(gh)
     _check(c, t)
-    assert gh.read == 2 and c.get()[0] != gh.items
+    assert gh.read == 2 and c.get()[0] != gh.items and "older than GitHub's list of changes" in caplog.text
     gh.old = None
     _check(c, t)
     assert gh.read == 3 and c.get()[0] == gh.items
@@ -177,16 +181,28 @@ def test_a_full_read_older_than_the_answer_is_done_again(gh, change):
 
 
 def test_a_closed_item_missing_from_a_recent_only_read_is_not_read_again_and_again(gh):
-    gh.items["issues"].append(_node(9, state="CLOSED"))
-    gh.old = {**gh.items, "issues": gh.items["issues"][:2]}
+    gh.items["issues"].append(_node(9, state="CLOSED", closed="2026-09-30T23:59:59Z"))
+    gh.old = {**gh.items, "issues": gh.items["issues"][:2], "since": "2026-10-01T00:00:00Z"}
     t = [0.0]
     c = _board(gh, t)
     c.get()
     _check(c, t)
     assert gh.read == 1
+    gh.items["issues"].append(_node(10, state="CLOSED", closed="2026-10-01T00:00:00Z"))  # this one should be in it
+    _check(c, t)
+    _check(c, t)
+    assert gh.read == 3
 
 
 # --- when GitHub fails ---
+
+def test_a_read_newer_than_the_answer_is_not_called_old(gh, caplog):
+    newer = copy.deepcopy(gh.items)
+    newer["issues"][0].update(updatedAt="2026-10-28T10:00:00Z", state="CLOSED")  # closed between the question and the read
+    gh.old = newer
+    _board(gh, [0.0]).get()
+    assert gh.read == 1 and "older than" not in caplog.text
+
 
 def test_a_failed_question_shows_the_error_and_does_not_cost_a_full_read(gh):
     t = [1000.0]
@@ -287,6 +303,8 @@ def test_the_question_asks_for_a_hundred_of_each_newest_first():
     lists = re.findall(r"(issues|pullRequests)\((.*?)\)", CHANGES_QUERY)
     assert lists == [(k, "first: 100, orderBy: {field: UPDATED_AT, direction: DESC}") for k in FIELDS]
     assert CHANGES_QUERY.count("totalCount") == 2
+    assert FIELDS == {"issues": ("number", "updatedAt", "state", "closedAt"),
+                      "pullRequests": ("number", "updatedAt", "state", "closedAt", "isDraft", "reviewDecision")}
 
 
 def test_the_question_uses_only_fields_the_full_read_uses_too():
@@ -295,6 +313,14 @@ def test_the_question_uses_only_fields_the_full_read_uses_too():
     fields = set(re.findall(r"[a-zA-Z]+", CHANGES_QUERY.split("{", 1)[1]))
     known = set(re.findall(r"[a-zA-Z]+", github.ISSUES_QUERY + github.PULLS_QUERY + github.CLOSED_PULLS_QUERY))
     assert fields <= known
+
+
+def test_two_items_updated_in_the_same_second_may_come_in_any_order():
+    def ask(*numbers):
+        nodes = [{"number": n, "updatedAt": "2026-10-28T10:00:00Z"} for n in numbers]
+        return fetch_changes("secret", "o/r", session=_Session({"data": {"repository": {
+            k: {"totalCount": 2, "nodes": list(nodes)} for k in FIELDS}}}))
+    assert ask(1, 2) == ask(2, 1) != ask(1, 3)
 
 
 def test_fetch_changes_returns_what_github_says():

@@ -244,7 +244,7 @@ def test_unexpected_error_on_the_first_read_is_a_github_error():
 
 
 def test_a_copy_is_read_again_once_it_is_ttl_old_even_after_a_slow_read():
-    """The footer says a newer read is on its way once the copy is ttl old. That needs the next read to be due
+    """The footer says the board is checking again once the copy is ttl old. That needs the next read to be due
     ttl after the last one began, not after it ended (reads take 10 to 30 s on Cloud Run)."""
     t, spawned = [0.0], []
 

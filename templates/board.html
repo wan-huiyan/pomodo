@@ -85,7 +85,7 @@
 
   <section id="priority" class="chapter chapter--first wrap" aria-label="{{ s.priority.title }} work and numbers">
     <p class="fetched"><span class="dot{{ ' dot--warn' if board.error }}" aria-hidden="true"></span><span>Checked with GitHub <time datetime="{{ board.fetched_at }}">{{ board.fetched_seconds_ago|since }}</time>{{ ', may be out of date' if board.error }}.
-      {%- if board.refreshing %} A newer read is on its way: a "Board updated" button appears when it lands.
+      {%- if board.refreshing %} Checking again now: a "Board updated" button appears if something changed.
       {%- elif not board.error %} Checked again every {{ board.refresh_minutes }}&nbsp;minute{{ '' if board.refresh_minutes == 1 else 's' }} while the board is open; a "Board updated" button appears when something changed.{% endif %}</span></p>
     <div class="bento">
 
