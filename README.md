@@ -193,7 +193,7 @@ An OAuth app has one callback URL. If you also want to run against your real rep
 | `POMODO_PRODUCTION` | Yes on any host except Cloud Run | Set to `1`. It switches off the `DEV_USER` bypass, so nobody can sign in without GitHub. Cloud Run sets `K_SERVICE` itself, which does the same. |
 | `IAP_AUDIENCE` | Yes when deployed with `[auth] mode = "iap"` | The audience code of the IAP-protected service. The board refuses to start without it. See "Behind Google IAP instead of GitHub sign-in". |
 | `POMODO_CONFIG` | No | Path to the settings file. Default: `pomodo.toml` next to the code. |
-| `CACHE_SECONDS` | No | How long a read of GitHub is reused before a refresh starts. Default `120` (2 minutes). |
+| `CACHE_SECONDS` | No | How long a read of GitHub is reused before the board checks for changes. Default `120` (2 minutes). |
 | `PORT` | No | The port gunicorn listens on in the container. The Dockerfile sets `8080`. The local `flask run` uses `-p` instead. |
 | `DEMO` | No | `1` shows made-up data and never calls GitHub. For trying it out. |
 | `DEV_FIXTURE` | No | Path to a saved GitHub read to show instead of calling GitHub. |
@@ -327,6 +327,14 @@ IAP's own access list and the `[[team]]` emails are separate checks: IAP decides
 
 Once the board has a read of GitHub, a page never waits for GitHub: a read older than `CACHE_SECONDS` is shown at once and refreshed in the background. Only the **first visit after the app starts** waits for the read, which can take several seconds for a big repo. With `[read] copy_bucket` set it also waits for the copy to be saved, for 15 seconds at most if the bucket doesn't answer. On Cloud Run the app starts that read while it boots, which shortens the wait. On other hosts it begins with the first visit.
 
+### What a check costs
+
+GitHub counts what a request could return, in points: 5,000 an hour for everything on the account the board's token belongs to. A full read costs 14 points for every 25 pull requests and 2 for every 50 issues, so a repo with 60 of each costs 46.
+
+The board therefore asks one question first, for 1 point: when were the 100 most recently updated issues and pull requests last updated, and how many are there? It reads everything when that answer has changed, and also when a screenshot was added, a new month began, or the last full read failed or was older than the answer. While someone has the board open and nothing changes, that repo costs about 120 points an hour, not 1,380.
+
+**A few changes don't show in that answer**, because GitHub leaves the item's update time alone: an edited review comment, for one, or a renamed label. While someone has the board open it reads everything about every 30 minutes, so those can take that long to show, and an edited comment also needs a reload of the page.
+
 ### When GitHub can't be read
 
 GitHub allows each account a fixed number of requests an hour, shared by **everything that uses the account the board's token belongs to**: the `gh` command, scripts, other boards. When something else uses them up, GitHub refuses the board too, until the hour is over.
@@ -349,7 +357,7 @@ Then set `[read] copy_bucket = "<bucket>"` in `pomodo.toml` and redeploy. After 
 
 ### "Board updated"
 
-An open page asks `/api/version` every minute while its tab is visible (and right away when you come back to the tab). The answer is a short fingerprint of each issue's and pull request's status: state, title, assignees, labels, review, closed or merged. Comments and update times are left out. When it differs from the one the page was drawn from, a **Board updated · Show it** button appears under the nav; the page never redraws itself under you. That request also keeps the board's GitHub read going, and it stays open for up to 20 seconds while a read runs, because some hosts (Cloud Run) give the app CPU only while a request is open. So while anyone has the board open, what it shows is at most about `CACHE_SECONDS` plus a minute old.
+An open page asks `/api/version` every minute while its tab is visible (and right away when you come back to the tab). The answer is a short fingerprint of each issue's and pull request's status: state, title, assignees, labels, review, closed or merged. Comments and update times are left out. When it differs from the one the page was drawn from, a **Board updated · Show it** button appears under the nav; the page never redraws itself under you. That request also keeps the board's GitHub read going, and it stays open for up to 20 seconds while a read runs, because some hosts (Cloud Run) give the app CPU only while a request is open. So while anyone has the board open, what it shows is at most about `CACHE_SECONDS` plus a minute old, apart from [the few changes GitHub doesn't report](#what-a-check-costs).
 
 A change you make on the page ("It's mine!", "Checked in the app") gives the page the new version, so it never offers to show you your own click. If your click and someone else's change land in the same minute, theirs stays hidden until the next change. Showing the update reloads the page: the browser keeps your scroll position, but a person chip or a picked calendar day goes back to the default.
 

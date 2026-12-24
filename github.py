@@ -78,6 +78,19 @@ OPEN_PULLS_QUERY = _PULLS_QUERY % ("", f"states: OPEN, {_PAGE}, {_OLDEST_FIRST}"
 CLOSED_ISSUES_QUERY = _ISSUES_QUERY % (", $since: DateTime", f"states: CLOSED, filterBy: {{since: $since}}, {_PAGE}, {_NEWEST_UPDATE_FIRST}")
 CLOSED_PULLS_QUERY = _PULLS_QUERY % ("", f"states: [CLOSED, MERGED], {_PAGE}, {_NEWEST_UPDATE_FIRST}")
 
+# What changed lately, for 1 point: the 100 newest updates of each list, and how many items there are. A hundred and not
+# just the newest, because an update can turn up late, dated before one that is already there (14 s, measured on review
+# comments). Only fields the reads above ask for too: a token that can run those can run this.
+_NEWEST_100 = f"first: 100, {_NEWEST_UPDATE_FIRST}"
+CHANGES_QUERY = """
+query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    issues(%s) { totalCount nodes { number updatedAt state closedAt } }
+    pullRequests(%s) { totalCount nodes { number updatedAt state closedAt isDraft reviewDecision } }
+  }
+}
+""" % (_NEWEST_100, _NEWEST_100)
+
 
 class GitHubError(RuntimeError):
     """GitHub could not be read. The message never contains the token. `status` is the HTTP status, when there was one."""
@@ -184,6 +197,64 @@ def fetch_recent(token, owner, name, session, since, tracker, counted):
            "trackedStates": _tracked_states(session, token, owner, name, issues, pulls, tracker),
            "labelCounts": _label_counts(session, token, owner, name, counted)}
     return raw
+
+
+def fetch_changes(token, repo, session=None):
+    """GitHub's answer to CHANGES_QUERY: the same answer twice means nothing it reports has changed in between."""
+    owner, name = repo.split("/", 1)
+    found = _post(session or requests.Session(), token, CHANGES_QUERY, {"owner": owner, "name": name}).get("repository")
+    if found is None:
+        raise GitHubError(f"The token cannot see {owner}/{name}")
+    for kind in ("issues", "pullRequests"):  # by number: GitHub promises no order for items updated in the same second
+        found[kind]["nodes"].sort(key=lambda n: n["number"])
+    return found
+
+
+class AskFirst:
+    """A loader for Cache that asks one cheap question first, and reads everything only when the answer has changed.
+    It returns None when nothing has.
+
+    `ask` returns (GitHub's answer from fetch_changes, anything else the read depends on); `load` reads everything.
+    GitHub's answer does not show every change: an edited review comment or a renamed label leaves the item's update
+    time alone. So everything is read at least every FULL_EVERY seconds, whatever the answer.
+    """
+
+    FULL_EVERY = 30 * 60
+
+    def __init__(self, ask, load, clock=time.time):
+        self._ask, self._load, self._clock = ask, load, clock
+        self._answer, self._read_at = None, 0.0  # the answer from just before the last full read, and when that was
+
+    def __call__(self):
+        answer, now = self._ask(), self._clock()
+        if answer == self._answer and now - self._read_at < self.FULL_EVERY:
+            return None
+        self._answer = None  # nothing to compare with until this read has worked
+        data = self._load()
+        if self._holds(data, answer[0]):
+            self._answer = answer
+        else:
+            log.warning("The read is older than GitHub's list of changes: everything is read again at the next check")
+        self._read_at = now
+        return data
+
+    @staticmethod
+    def _holds(data, changes):
+        """False when the read is older than the answer: it may then lack the very change the answer reported, so the
+        next check must read again. Only an item closed before the read's first day (`recent_only`) may be missing."""
+        since = data.get("since") or ""
+        for kind in ("issues", "pullRequests"):
+            have = {i["number"]: i for i in data[kind]}
+            for n in changes[kind]["nodes"]:
+                item = have.get(n["number"])
+                if item is None:
+                    if n["state"] == "OPEN" or (n["closedAt"] or "") >= since:
+                        return False
+                elif item["updatedAt"] < n["updatedAt"]:
+                    return False
+                elif item["updatedAt"] == n["updatedAt"] and any(item[f] != n[f] for f in n):
+                    return False
+        return True
 
 
 def _tracked_states(session, token, owner, name, issues, pulls, tracker):
@@ -297,6 +368,7 @@ class Cache:
     Past `ttl` seconds the old read is still returned at once, and one refresh runs in the background.
     Only the very first read blocks; requests that arrive while it runs share its result. If a refresh
     fails, the old read is served with the error and the next try waits RETRY_AFTER_ERROR seconds.
+    A loader may return None for "nothing has changed": the old read then counts as new.
     With `saved` (saved.SavedCopy), every good read is also kept there, and a first read that fails falls back to it.
     """
 
@@ -329,8 +401,11 @@ class Cache:
         started, data, error = self._clock(), None, "Unexpected error reading GitHub"
         try:
             data, error = self._loader(), None
-            sizes = {k: len(v) for k, v in data.items() if isinstance(v, list)} if isinstance(data, dict) else {}
-            log.info("Read GitHub in %.1f s: %s", self._clock() - started, sizes)
+            if data is None:
+                log.info("Asked GitHub in %.1f s: nothing has changed", self._clock() - started)
+            else:
+                sizes = {k: len(v) for k, v in data.items() if isinstance(v, list)} if isinstance(data, dict) else {}
+                log.info("Read GitHub in %.1f s: %s", self._clock() - started, sizes)
         except GitHubError as e:
             error = str(e)
             log.warning("GitHub read failed: %s", error)
@@ -340,7 +415,9 @@ class Cache:
         packed = None
         copy = self._saved.load() if self._saved and error is not None and self._data is None else None
         with self._lock:
-            if error is None:
+            if error is None and data is None:
+                self._fetched_at = started  # the same data, so the board's own changes stay in it
+            elif error is None:
                 # A change made while this read was under way may be missing from it: apply it again.
                 self._edits = [(n, fn) for n, fn in self._edits if n > seen]
                 for _, fn in self._edits:
