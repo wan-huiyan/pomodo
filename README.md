@@ -9,7 +9,6 @@
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="Python 3.12"/>
   <img src="https://img.shields.io/badge/Flask-3.1-000000" alt="Flask 3.1"/>
   <img src="https://img.shields.io/badge/sign--in-GitHub-24292f" alt="Sign in with GitHub"/>
-  <img src="https://img.shields.io/badge/tests-544_passing-4f8546" alt="544 tests passing"/>
   <img src="https://img.shields.io/badge/style-pixel_tomato-d96a5b" alt="style: pixel tomato"/>
 </p>
 
@@ -132,7 +131,7 @@ An unknown key or a bad value stops the app at start-up with a message naming th
 | `[shots] bucket` | Optional. A private Google Cloud Storage bucket (just its name) holding annotated screenshots of robot-vouched work; see "Screenshots of robot-vouched work". Default `""`: no screenshots. |
 | `[shots] folder` | Optional, for development: a local folder laid out like the bucket, instead of it. Relative to where the app runs. Set at most one of the two. |
 | `[auth] mode` | `"github"` (the default: people sign in with GitHub) or `"iap"` (Google's Identity-Aware Proxy lets them in; see "Behind Google IAP instead of GitHub sign-in"). |
-| `[[team]]` | One table per person, in the order of their cards. At least one; 2 to 5 works best. |
+| `[[team]]` | One table per person, in the order of their cards. At least one; the page is designed for 2 to 5. |
 | `[[team]] login` | **Required.** Their GitHub login. Logins ignore upper and lower case, and each may appear once. |
 | `[[team]] name` | The name shown on the board. Default: the login. |
 | `[[team]] zone` | Their own clock, used to decide whether work they finished was after hours. Default: the board's zone. |
@@ -361,7 +360,7 @@ An open page asks `/api/version` every minute while its tab is visible (and righ
 
 A change you make on the page ("It's mine!", "Checked in the app") gives the page the new version, so it never offers to show you your own click. If your click and someone else's change land in the same minute, theirs stays hidden until the next change. Showing the update reloads the page: the browser keeps your scroll position, but a person chip or a picked calendar day goes back to the default.
 
-Each running copy of the app keeps its own read, so two copies could answer differently and the button could flicker. Run one copy (`--max-instances 1` on Cloud Run); its 8 threads serve a small team easily.
+Each running copy of the app keeps its own read, so two copies could answer differently and the button could flicker. Run one copy (`--max-instances 1` on Cloud Run); its 8 threads are meant for a small team; it has not been load-tested.
 
 On Cloud Run, a refresh only gets CPU while a request is being served, so it may finish during the next few visits. Two options remove the wait, and both cost money: `--min-instances 1` keeps one copy running, and `--no-cpu-throttling` lets the refresh run between visits.
 
