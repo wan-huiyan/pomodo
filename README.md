@@ -1,9 +1,4 @@
-<p align="center">
-  <a href="docs/hero.svg"><img src="docs/hero.gif" width="880" alt="Pomodo: Pomo the pixel tomato next to a small team board, where a card gets claimed, another moves to Done, and a Board updated button drops in"/></a>
-</p>
-
-<h1 align="center">Pomodo 🍅</h1>
-<p align="center"><em>A cute progress board for teams of 2–5, read from one GitHub repo.</em></p>
+<h1 align="center"><a href="docs/hero.svg"><img src="docs/hero.gif" width="880" alt="Pomodo: a cute progress board for teams of 2 to 5, read from one GitHub repo. Pomo the pixel tomato next to a small team board, where a card gets claimed, another moves to Done, and a Board updated button drops in"/></a></h1>
 
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.12-3776ab" alt="Python 3.12"/>
@@ -13,6 +8,8 @@
 </p>
 
 > **Point Pomodo at your team's GitHub repo and everyone sees, on one page, what comes first, who has what, and what got done this month: no new tool to keep up to date, because the tasks stay in GitHub issues.**
+
+<img src="docs/readme/pomo-line.svg" width="100%" alt=""/>
 
 ## Quick start: try it with demo data
 
@@ -53,10 +50,7 @@ If you plan across several repos or need your own fields, stay with Projects.
   </tr>
 </table>
 
-<details>
-<summary>📱 On a phone</summary>
-<p align="center"><img src="docs/screens/phone.png" width="300" alt="The board on a phone in light mode"/></p>
-</details>
+<p align="center"><img src="docs/screens/phone.png" width="300" alt="The board on a phone in light mode"/><br/><sub><b>On a phone</b>, light mode.</sub></p>
 
 ### The cute bits
 
@@ -78,9 +72,11 @@ If you plan across several repos or need your own fields, stay with Projects.
 
 <sub>All screenshots use the made-up demo team (`DEMO=1`), so you can see exactly this in one minute; see [Quick start](#quick-start-try-it-with-demo-data) above.</sub>
 
+<img src="docs/readme/pomo-line.svg" width="100%" alt=""/>
+
 ## What it is
 
-Pomodo is a small progress board for a team of 2 to 5 people. It reads the issues and pull requests of one GitHub repo and shows them in one page: what comes first, what got done, who has what, which pull requests are open, which issues nobody has taken, and the small admin jobs. People sign in with their GitHub account, and only the people you list can open it. Tasks stay in GitHub issues; the board never keeps tasks of its own.
+Pomodo reads the issues and pull requests of one GitHub repo and shows them in one page: what comes first, what got done, who has what, which pull requests are open, which issues nobody has taken, and the small admin jobs. People sign in with their GitHub account, and only the people you list can open it. The board never keeps tasks of its own.
 
 What you see, top to bottom:
 
@@ -88,6 +84,8 @@ What you see, top to bottom:
 - **Recently done**: a month calendar and a day-by-day timeline of what was finished.
 - **Who has what**: one card per person.
 - **Open pull requests**, **Up for grabs** (open issues nobody has taken) and **Chores** (small admin jobs).
+
+<img src="docs/readme/pomo-line.svg" width="100%" alt=""/>
 
 ## Set up for your team
 
@@ -98,6 +96,8 @@ cp pomodo.example.toml pomodo.toml
 ```
 
 Edit `pomodo.toml`. **Secrets never go in this file**: it holds only names, labels and time zones, so you can commit it. The token, the OAuth secret and the secret key go in environment variables (below). If `pomodo.toml` is missing, the app logs a warning ("No settings file at ...") and falls back to `pomodo.example.toml`, whose three made-up people could then sign in if their GitHub logins exist. Check that your real file is there before you deploy.
+
+<details><summary>The full settings table for <code>pomodo.toml</code>, with an example for work finished before the board existed</summary>
 
 An unknown key or a bad value stops the app at start-up with a message naming the key.
 
@@ -153,9 +153,15 @@ title = "Set up the first version of the sign-up form"
 url = "https://github.com/your-org/your-repo/commit/0a1b2c3"   # optional
 ```
 
+</details>
+
 ### 2. Make a GitHub token
 
-The board reads and changes issues with one **fine-grained personal access token**. Make it as the person or bot account whose name you are happy to see on GitHub as the author of every change the board makes (see "Taking an issue" below).
+The board uses one **fine-grained personal access token** for the one repo: Issues and Pull requests, read and write. Do not give it Contents access: without it, a leaked token can edit, label, close and comment on this repo's issues and pull requests, but cannot change code or merge.
+
+<details><summary>How to make the token, permission by permission</summary>
+
+Make it as the person or bot account whose name you are happy to see on GitHub as the author of every change the board makes (see "Taking an issue" below).
 
 On GitHub: Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token.
 
@@ -167,9 +173,11 @@ On GitHub: Settings, Developer settings, Personal access tokens, Fine-grained to
   - GitHub adds **Metadata: Read** by itself; that is fine.
 - Pick an expiry. The token stops working on that date; make a new one and replace the environment variable.
 
-Do not give it Contents access. Without it, a leaked token can edit, label, close and comment on this repo's issues and pull requests, but cannot change code or merge.
+</details>
 
 ### 3. Make a GitHub OAuth app
+
+<details><summary>How to make the OAuth app, so people can sign in with GitHub</summary>
 
 This is how GitHub tells the board who is signing in. Settings, Developer settings, OAuth Apps, New OAuth App (or the same page under your organisation).
 
@@ -180,7 +188,11 @@ This is how GitHub tells the board who is signing in. Settings, Developer settin
 
 An OAuth app has one callback URL. If you also want to run against your real repo on your own computer, make a second OAuth app for `http://localhost:8765/auth/callback` (see "Run locally against your real repo").
 
+</details>
+
 ### 4. Environment variables
+
+<details><summary>All 13 environment variables</summary>
 
 | Name | Required? | What it does |
 |---|---|---|
@@ -200,6 +212,10 @@ An OAuth app has one callback URL. If you also want to run against your real rep
 
 `DEMO` and `DEV_FIXTURE` are the "local copy" modes: nothing is ever written to GitHub in them, and a random `SECRET_KEY` is made on each start if you set none.
 
+</details>
+
+<img src="docs/readme/pomo-line.svg" width="100%" alt=""/>
+
 ## Who can open it
 
 Only the logins in `[[team]]`. Anyone else who signs in with GitHub sees a "not on this team" page and can read nothing. The check runs on every request.
@@ -209,7 +225,9 @@ Only the logins in `[[team]]`. Anyone else who signs in with GitHub sees a "not 
 
 ## Run locally against your real repo
 
-For work on Pomodo itself, or to try your real repo before deploying. Writes go to real GitHub here.
+For work on Pomodo itself, or to try your real repo before deploying. **Writes go to real GitHub here.**
+
+<details><summary>The commands, and how to work from a saved read</summary>
 
 1. Make a second OAuth app whose callback URL is `http://localhost:8765/auth/callback`.
 2. Run (use the same name in the browser, `localhost`, not `127.0.0.1`):
@@ -236,6 +254,8 @@ DEV_FIXTURE=dev/raw.json DEV_USER=your-login .venv/bin/flask --app main run -p 8
 
 To see screenshots locally, set `[shots] folder = "dev/shots"` in your `pomodo.toml` and put PNGs at `dev/shots/<number>/<file>.png`, laid out like the bucket.
 
+</details>
+
 ## Deploy
 
 Pomodo runs on any host that runs a container (or a Python web app). The `Dockerfile` starts it with gunicorn on `$PORT` (default 8080).
@@ -250,6 +270,8 @@ Three settings every deployment needs:
 
 ### Any container host
 
+<details><summary>The <code>docker</code> commands</summary>
+
 ```bash
 docker build -t pomodo .
 docker run --rm -p 8080:8080 \
@@ -260,7 +282,11 @@ docker run --rm -p 8080:8080 \
 
 `-e NAME` with no value passes the variable on from your shell. The board is then on port 8080; put your host's HTTPS in front of it. `/healthz` answers `ok` for health checks, with no sign-in.
 
+</details>
+
 ### Google Cloud Run, as one example
+
+<details><summary>Secrets, deploy and token renewal commands</summary>
 
 Replace `<project>` and `<region>`. Sign-in is done by the app, so the service must accept unauthenticated requests (`--allow-unauthenticated`).
 
@@ -281,9 +307,15 @@ Cloud Run addresses look like `https://pomodo-<project number>.<region>.run.app`
 
 To replace the token when it expires, run the `scripts/load-token.sh` line again, then redeploy (a running instance keeps the version it started with).
 
+</details>
+
 ### Behind Google IAP instead of GitHub sign-in
 
-If your Google Cloud project only allows people from your own organisation, the public address and GitHub sign-in above will not work. Instead, put the board behind Google's Identity-Aware Proxy (IAP). Google signs people in and tells the board who they are. You need no GitHub OAuth app, no `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SECRET_KEY` or `PUBLIC_URL`. You still need `GITHUB_TOKEN`.
+If your Google Cloud project only allows people from your own organisation, the public address and GitHub sign-in above will not work. Put the board behind Google's Identity-Aware Proxy (IAP) instead.
+
+<details><summary>Settings and the four IAP commands</summary>
+
+Google signs people in and tells the board who they are. You need no GitHub OAuth app, no `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SECRET_KEY` or `PUBLIC_URL`. You still need `GITHUB_TOKEN`.
 
 Two settings in `pomodo.toml`:
 
@@ -322,17 +354,29 @@ gcloud beta iap web add-iam-policy-binding --project <project> --resource-type=c
 
 IAP's own access list and the `[[team]]` emails are separate checks: IAP decides who may reach the board, `pomodo.toml` decides who is on the team. Keep them the same. IAP changes can take several minutes to apply. People outside your organisation can only get through if the service's "Out-of-org user access" setting is on. `gcloud beta` is needed because IAP for Cloud Run is a beta feature; check `gcloud beta run services update --help` if a flag has changed. Trying it on your own computer works as before: `DEMO=1` or `DEV_FIXTURE` with `DEV_USER=<login>` signs you in as that person, and never where the board is deployed.
 
+</details>
+
 ### Slow first visit after a start
 
-Once the board has a read of GitHub, a page never waits for GitHub: a read older than `CACHE_SECONDS` is shown at once and refreshed in the background. Only the **first visit after the app starts** waits for the read, which can take several seconds for a big repo. With `[read] copy_bucket` set it also waits for the copy to be saved, for 15 seconds at most if the bucket doesn't answer. On Cloud Run the app starts that read while it boots, which shortens the wait. On other hosts it begins with the first visit.
+Only the **first visit after the app starts** waits for GitHub, which can take several seconds for a big repo.
+
+<details><summary>What the first visit waits for</summary>
+
+Once the board has a read of GitHub, a page never waits for GitHub: a read older than `CACHE_SECONDS` is shown at once and refreshed in the background. With `[read] copy_bucket` set, that first visit also waits for the copy to be saved, for 15 seconds at most if the bucket doesn't answer. On Cloud Run the app starts that read while it boots, which shortens the wait. On other hosts it begins with the first visit.
+
+</details>
 
 ### What a check costs
+
+<details><summary>Rate limit points, and the few changes that take about 30 minutes to show</summary>
 
 GitHub counts what a request could return, in points: 5,000 an hour for everything on the account the board's token belongs to. A full read costs 14 points for every 25 pull requests and 2 for every 50 issues, so a repo with 60 of each costs 46.
 
 The board therefore asks one question first, for 1 point: when were the 100 most recently updated issues and pull requests last updated, and how many are there? It reads everything when that answer has changed, and also when a screenshot was added, a new month began, or the last full read failed or was older than the answer. While someone has the board open and nothing changes, that repo costs about 120 points an hour, not 1,380.
 
 **A few changes don't show in that answer**, because GitHub leaves the item's update time alone: an edited review comment, for one, or a renamed label. While someone has the board open it reads everything about every 30 minutes, so those can take that long to show, and an edited comment also needs a reload of the page.
+
+</details>
 
 ### When GitHub can't be read
 
@@ -341,7 +385,11 @@ GitHub allows each account a fixed number of requests an hour, shared by **every
 - **A board that is already running** keeps showing its last read, with a note that it may be out of date.
 - **A board that has just started** has no last read, so it shows "The board could not load". On Cloud Run this happens easily, because the app stops when nobody visits.
 
-To show the last read there too, give the board a private bucket of its own:
+**If you turn on the optional saved copy (`[read] copy_bucket`), that file holds the text of every issue, pull request and comment the board reads.** Google also lets people with a Viewer, Editor or Owner role on the project open a new bucket: check with `gcloud storage buckets get-iam-policy gs://<bucket>`, and remove the lines you don't want.
+
+<details><summary>How to keep a copy of the last read in a private bucket</summary>
+
+To show the last read on a board that has just started, give the board a private bucket of its own:
 
 ```bash
 gcloud storage buckets create gs://<bucket> --project <project> --location <region> \
@@ -352,24 +400,37 @@ gcloud storage buckets add-iam-policy-binding gs://<bucket> \
 
 Then set `[read] copy_bucket = "<bucket>"` in `pomodo.toml` and redeploy. After the first visit, `gcloud storage ls -r gs://<bucket>` lists one file; if it doesn't, the log says why ("Could not save the copy"). The board works without the copy, so a problem with the bucket never stops it. On your own computer, leave `copy_bucket` out: without a Google sign-in there, each read spends a few seconds looking for one.
 
-**The file holds the text of every issue, pull request and comment the board reads.** Google also lets people with a Viewer, Editor or Owner role on the project open a new bucket: check with `gcloud storage buckets get-iam-policy gs://<bucket>`, and remove the lines you don't want.
+</details>
 
 ### "Board updated"
 
-An open page asks `/api/version` every minute while its tab is visible (and right away when you come back to the tab). The answer is a short fingerprint of each issue's and pull request's status: state, title, assignees, labels, review, closed or merged. Comments and update times are left out. When it differs from the one the page was drawn from, a **Board updated · Show it** button appears under the nav; the page never redraws itself under you. That request also keeps the board's GitHub read going, and it stays open for up to 20 seconds while a read runs, because some hosts (Cloud Run) give the app CPU only while a request is open. So while anyone has the board open, what it shows is at most about `CACHE_SECONDS` plus a minute old, apart from [the few changes GitHub doesn't report](#what-a-check-costs).
-
-A change you make on the page ("It's mine!", "Checked in the app") gives the page the new version, so it never offers to show you your own click. If your click and someone else's change land in the same minute, theirs stays hidden until the next change. Showing the update reloads the page: the browser keeps your scroll position, but a person chip or a picked calendar day goes back to the default.
+An open page asks `/api/version` every minute while its tab is visible (and right away when you come back to the tab). When an issue's or pull request's status differs from what the page was drawn from, a **Board updated · Show it** button appears under the nav; the page never redraws itself under you.
 
 Each running copy of the app keeps its own read, so two copies could answer differently and the button could flicker. Run one copy (`--max-instances 1` on Cloud Run); its 8 threads are meant for a small team; it has not been load-tested.
 
+<details><summary>How the page notices a change, and when a refresh runs</summary>
+
+The answer to `/api/version` is a short fingerprint of each issue's and pull request's status: state, title, assignees, labels, review, closed or merged. Comments and update times are left out. That request also keeps the board's GitHub read going, and it stays open for up to 20 seconds while a read runs, because some hosts (Cloud Run) give the app CPU only while a request is open. So while anyone has the board open, what it shows is at most about `CACHE_SECONDS` plus a minute old, apart from [the few changes GitHub doesn't report](#what-a-check-costs).
+
+A change you make on the page ("It's mine!", "Checked in the app") gives the page the new version, so it never offers to show you your own click. If your click and someone else's change land in the same minute, theirs stays hidden until the next change. Showing the update reloads the page: the browser keeps your scroll position, but a person chip or a picked calendar day goes back to the default.
+
 On Cloud Run, a refresh only gets CPU while a request is being served, so it may finish during the next few visits. Two options remove the wait, and both cost money: `--min-instances 1` keeps one copy running, and `--no-cpu-throttling` lets the refresh run between visits.
+
+</details>
+
+<img src="docs/readme/pomo-line.svg" width="100%" alt=""/>
 
 ## Taking an issue
 
 Each open issue has an "It's mine!" button. Pressing it adds you as the issue's assignee on GitHub. The button then shows your photo and "All mine", and a "Claimed!" stamp lands on the row with a burst of hearts. Pressing it again removes you. Pull requests and closed issues have no button. An issue filed already assigned to someone appears in their card, not in "Up for grabs".
 
 - **GitHub shows every change as made by the token's owner.** The board writes with the one server token, not with each person's own login. GitHub records the token's owner as the one who assigned the issue, and the person assigned gets a notification. For "Checked in the app", the comment the board posts names the person.
+
+<details><summary>The endpoint behind the button</summary>
+
 - **The endpoint** is `POST /api/issues/<number>/assignee` with JSON `{"assigned": true}` or `false`. It accepts JSON only and refuses a request the browser marks as coming from another site (`Sec-Fetch-Site`). It needs a signed-in team member, like every page.
+
+</details>
 
 ## Marking a fix as checked in the app
 
@@ -377,15 +438,21 @@ When a person has checked a fix in the running app and seen the difference on sc
 
 The one source of truth is the `verified` label (default `human-verified`) on the GitHub issue. A merged pull request that closes no issue can carry it too; on a pull request that closes issues, tick the issues instead.
 
+<details><summary>Ticking it on the board or on GitHub, and the endpoint</summary>
+
 - **On the board**, each finished issue in Recently done (and each merged pull request row with no issue lines under it) offers "Checked in the app?". With a mouse it shows only on the line you point at. It opens a box for optional notes (where you checked and what you saw, up to 1,000 characters; an @name notifies that person). "Mark as checked" adds the label and posts a comment giving your name, the date and the notes. Pressing a badge unticks it, after a confirm: the label comes off and the board posts a comment "Unticked by NAME on <title>". Earlier comments stay.
 - **On GitHub**, add the label by hand and comment with who checked, where, when and what they saw. The badge appears after the board's next read of GitHub (within about `CACHE_SECONDS` while the board is open), and a "Board updated" button then offers to show it.
 - **The endpoint** is `POST /api/issues/<number>/checked` with JSON `{"checked": true, "notes": "..."}` or `{"checked": false}`, with the same checks as the assignee endpoint. Asking for the state an issue already has writes nothing. Two people ticking the same issue at the same moment, through two running copies of the app, could still post two comments.
+
+</details>
 
 ## Robot vouched
 
 An agent that checked a change in a real browser (Playwright, an in-app browser or similar) and saw it work adds the `robot` label (default `robot-vouched`) to the pull request, with a comment saying what it checked, where (local, or which version) and when. The board shows it as a periwinkle "Robot vouched" badge with a little hand-drawn robot, wherever the item appears: in Recently done next to "A human peeked", and in place of the label chip on open issues and pull requests. It is not a person's check and never replaces the `verified` label. There is no button for it on the board.
 
 ### What Details opens on
+
+<details><summary>Summary first, then pictures, then the rest</summary>
 
 Details on an open issue or pull request opens on a short, plain summary, then pictures, and folds everything else under "More detail":
 
@@ -395,7 +462,11 @@ Details on an open issue or pull request opens on a short, plain summary, then p
 
 An item with neither opens straight on everything, as before. Recently done rows have no Details, so a pull request shows its summary and pictures while it is open, not after it merges. `DEMO=1` shows one example: the open pull request "Add Spanish translations for the sign-in page". Tests: `tests/test_shots.py`.
 
+</details>
+
 ### Screenshots of robot-vouched work
+
+<details><summary>Six steps, and the private bucket they use</summary>
 
 1. Write the `## In plain words` section at the top of the pull request description.
 2. Run the changed page locally on made-up data and check that the change works.
@@ -420,9 +491,13 @@ gcloud storage buckets add-iam-policy-binding gs://<bucket> --member serviceAcco
 
 Then set `[shots] bucket = "<bucket>"` in `pomodo.toml` and redeploy. The app reads it with Application Default Credentials (on Cloud Run, the service's own account). It lists the bucket once per read of GitHub and serves each picture at `/shots/<number>/<file>`, behind the same sign-in as the page, so the bucket never has to be public. A failed listing logs "Listing screenshots failed" and the board keeps the last good listing (none before the first) instead of showing an error. Only PNG files directly inside a numbered folder are shown.
 
+</details>
+
 ## How "Recently done" works
 
 A merged pull request is one row, with the issues it closed under it: the ones it lists as closing, and the ones it names (#N) that were closed by the person who merged it within two minutes of the merge. The board never reads which commit closed an issue.
+
+<details><summary>The calendar, main work, after hours and sort order</summary>
 
 It is a month calendar and a day timeline. The calendar shows this month and last month (in the board's time zone), and older months too if you set `[done] since`; each day is coloured by how many things were finished that day, and the arrows switch month. A month where nothing could have been finished yet is left out, so a new board shows one month. Days before the oldest closed item are greyed out and days still to come are dashed; neither can be picked. Today is open when the page loads. The timeline lists the picked day's rows newest first, and a headline above says how many things the month finished and who finished them. The counts on the calendar, the day and the headline all count finished rows, not issues closed without being done. The stat at the top of the page (the last 14 days) is separate. Rows newer than your last visit are marked New (your browser remembers the time of the last read you saw). The person chips filter the calendar, the timeline and the New line together.
 
@@ -432,6 +507,8 @@ It shows **main work** by default. "Everything" (`?done=all`) adds docs, chores 
 
 The other lists are ordered by last update, with top-priority issues first in each person's card; the top card and Chores are ordered by number. "Up for grabs" has a switch between "Recently updated" and "Recently opened" (by the date each issue was opened). A click re-sorts the list where it is. The choice is also in the address (`?order=newest`), so a reload keeps it, and the two links work without JavaScript.
 
+</details>
+
 ## Feed it from Slack, Gmail, Calendar, meeting notes and Jira
 
 Some to-dos never start on GitHub: a favour asked in Slack, an email you owe a reply to, a promise made in a meeting. The feeder is a small helper that finds these and opens a GitHub issue for each, so they show up on the board with everything else. Each issue gets a label such as `from:slack`, and the board shows it as a "From Slack" badge (or "From Gmail", "From Calendar", "From meeting notes", "From Jira") in place of the raw label. The issue's Details says where exactly the to-do was found.
@@ -439,6 +516,8 @@ Some to-dos never start on GitHub: a favour asked in Slack, an email you owe a r
 - **It runs on each person's own computer**, using that person's own Slack, Gmail, Calendar and Jira connections. Nobody's messages or mail pass through the board, and it only sees what that person can already see.
 - **It only adds.** It never closes, reassigns or edits an issue that is already there.
 - **It refuses public repos.** The to-dos it finds can quote private messages, so it will not open issues on a repo that anyone can read.
+
+<details><summary>The project settings file, with an example</summary>
 
 **It runs once per project, and only on that project's own sources.** Pomodo is a template; each project (client) has its own repo. Each project repo carries a committed settings file, `board/feeder.toml`, next to `board/pomodo.toml`. It names the repo and lists that project's Slack channels, Jira projects and host, mail sender domains, and calendar and meeting-note title words. A source with no table in the file is off. Here is an example:
 
@@ -460,15 +539,23 @@ title_words = ["Acme"]
 
 You also keep a personal list of the repos you trust, `~/.pomodo-feeder/repos`, one `owner/name` per line. The feeder refuses a project file whose repo is not on your list, so a settings file in a repo you do not trust cannot send mail summaries anywhere new. Because each run belongs to one project, mail and chat from one client can never land in another client's repo. The feeder checks the Slack channel, the Jira project and the Jira host itself; the scheduled task applies the Gmail domains and the calendar and meeting title words, since the feeder cannot see them.
 
+</details>
+
 The project file is trusted as far as the people who can write to its repo are: anyone who can commit `board/feeder.toml` to a repo on your list can widen which sources the feeder reads for that project.
+
+<details><summary>How to run it and set up the scheduled task</summary>
 
 Run it with `python3 -I feeder/feed.py --project board/feeder.toml plan.json`, once per project.
 
 The setup steps are in two files: `feeder/routine-prompt.md` has the scheduled task (the blanks to fill in and the schedule, one task per project) and the one-time steps, and `feeder/SKILL.md` has the rules the task follows. The feeder always writes `from:` labels, so if you use it, leave `[labels] source_prefix` as `from:`.
 
+</details>
+
 The guards only bind writes made through `feeder/feed.py`. When you create the scheduled task, do not give it any other way to change GitHub.
 
 ## Labels the board understands
+
+<details><summary>All 7 kinds of label and what each one does</summary>
 
 Names come from `[labels]` in `pomodo.toml`; these are the defaults. A `from:<source>` label (`from:slack`, `from:gmail`, `from:calendar`, `from:meeting`, `from:jira`) is shown as a "From Slack" style badge, not a chip. Every other label is just shown as a chip.
 
@@ -484,11 +571,15 @@ Names come from `[labels]` in `pomodo.toml`; these are the defaults. A `from:<so
 
 Chores and trackers have no priority of their own.
 
+</details>
+
 ## The playful layer
 
 A wand cursor, fairy dust that follows the mouse and puffs on every click or tap, star bursts on the people photos, the hello and a successful "It's mine!", Pomo climbing the right edge as you scroll (wide screens only), a tab title that calls you back, and dust floating behind the cards. The effects are adapted from open-source sparkle examples in `static/sparkle/` (each file's header names the source and says what changed). They are always on. With reduced motion set in the computer's settings, nothing moves; the wand stays because it is a still image.
 
 The sky switch (in the nav on wide screens, and always in the footer) picks light or dark: a sun by day, a moon and stars by night. Until someone presses it, the board follows the computer's setting. The browser remembers the choice (`static/theme.js` runs before the page is drawn, so a dark choice never flashes light).
+
+<img src="docs/readme/pomo-line.svg" width="100%" alt=""/>
 
 ## Tests
 
